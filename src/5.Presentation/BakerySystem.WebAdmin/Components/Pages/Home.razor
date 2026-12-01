@@ -1,456 +1,652 @@
 @page "/"
+@rendermode InteractiveServer
 @attribute [Authorize(Roles = "Admin,Employee")]
+@implements IDisposable
+@using BakerySystem.Application.Features.Dashboard
+@using BakerySystem.Application.Features.Orders
+@using BakerySystem.Domain.Enums
 @inject IJSRuntime JS
 @inject IDashboardService DashboardService
+@inject OrderNotificationService NotifService
 @inject AuthenticationStateProvider AuthStateProvider
-@inject NavigationManager Navigation
 
 <PageTitle>Bảng Điều Khiển | BakeryAdmin</PageTitle>
 
 @if (stats == null)
 {
-    <!-- Loading skeleton -->
-    <div class="flex items-center justify-center p-12">
-        <div class="flex flex-col items-center gap-3">
-            <div class="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-            <p class="text-sm font-semibold text-bodytext">Đang tải dữ liệu thực từ cơ sở dữ liệu BakerySystem...</p>
-        </div>
+    <div class="dash-loading-card">
+        <div class="w-9 h-9 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+        <p class="text-xs font-semibold text-slate-500 mb-0">Đang tải dữ liệu điều hành trực tiếp từ hệ thống...</p>
     </div>
 }
 else
 {
-    <!-- ========================================================
-         PHÂN QUYỀN GIAO DIỆN TRANG CHỦ THEO ROLE
-         1. Quản trị viên (Admin): Doanh thu, Lợi nhuận, Biểu đồ tài chính, Quản lý toàn diện
-         2. Nhân viên (Employee): Ca trực thu ngân, Thao tác POS, Xử lý đơn hàng, Tra cứu menu
-         ======================================================== -->
-
     <AuthorizeView Roles="Admin">
         <Authorized>
-            <!-- 1. Enterprise Page Header -->
-            <div class="bakery-page-header pb-3 border-b border-border dark:border-darkborder">
-                <div>
-                    <h2 class="text-lg sm:text-xl font-semibold text-dark dark:text-white mb-0.5">Tổng quan hoạt động kinh doanh</h2>
-                    <p class="text-xs text-slate-500 mb-0">Hệ thống quản lý cửa hàng BakerySystem &bull; Đang phục vụ @(stats.BakingOrdersCount + stats.ShippingOrdersCount) đơn hàng</p>
-                </div>
-                <div class="bakery-page-actions">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Cơ sở dữ liệu sẵn sàng
-                    </span>
-                </div>
-            </div>
-
-            <!-- 2. Top 4 KPI Metrics Cards (Chỉ dành cho Admin có quyền xem doanh thu) -->
-            <div class="bakery-kpi-grid">
-                <!-- Card 1: Doanh thu -->
-                <div class="bakery-kpi-card">
-                    <div class="bakery-kpi-content">
-                        <span class="bakery-kpi-label">Doanh thu hôm nay</span>
-                        <div class="bakery-kpi-val">@($"{stats.TodayRevenue:N0} đ")</div>
-                        <div class="bakery-kpi-subtext">
-                            <span class="bakery-badge bakery-badge-success text-[10px] py-0 px-1.5">
-                                <iconify-icon icon="solar:arrow-right-up-linear" class="text-xs"></iconify-icon> +@stats.TodayRevenueGrowthPercent%
-                            </span>
-                            <span>so với hôm qua</span>
-                        </div>
-                    </div>
-                    <div class="bakery-kpi-iconbox bakery-kpi-blue">
-                        <iconify-icon icon="solar:wallet-money-bold"></iconify-icon>
-                    </div>
-                </div>
-
-                <!-- Card 2: Đơn hàng mới -->
-                <div class="bakery-kpi-card">
-                    <div class="bakery-kpi-content">
-                        <span class="bakery-kpi-label">Đơn đặt hàng hôm nay</span>
-                        <div class="bakery-kpi-val">@stats.TodayOrdersCount đơn</div>
-                        <div class="bakery-kpi-subtext">
-                            <span class="bakery-badge bakery-badge-primary text-[10px] py-0 px-1.5">@stats.BakingOrdersCount đang chuẩn bị</span>
-                            <span>@stats.ShippingOrdersCount đang giao</span>
-                        </div>
-                    </div>
-                    <div class="bakery-kpi-iconbox bakery-kpi-purple">
-                        <iconify-icon icon="solar:bill-list-bold"></iconify-icon>
-                    </div>
-                </div>
-
-                <!-- Card 3: Menu & Sản phẩm -->
-                <div class="bakery-kpi-card">
-                    <div class="bakery-kpi-content">
-                        <span class="bakery-kpi-label">Sản phẩm kinh doanh</span>
-                        <div class="bakery-kpi-val">@stats.TotalProductsCount món</div>
-                        <div class="bakery-kpi-subtext">
-                            <span class="bakery-badge bakery-badge-secondary text-[10px] py-0 px-1.5">@stats.BestSellerProductsCount bán chạy</span>
-                            <span>@stats.CategoryBreakups.Count loại</span>
-                        </div>
-                    </div>
-                    <div class="bakery-kpi-iconbox bakery-kpi-green">
-                        <iconify-icon icon="solar:box-minimalistic-bold"></iconify-icon>
-                    </div>
-                </div>
-
-                <!-- Card 4: Khách hàng thân thiết -->
-                <div class="bakery-kpi-card">
-                    <div class="bakery-kpi-content">
-                        <span class="bakery-kpi-label">Khách hàng thành viên</span>
-                        <div class="bakery-kpi-val">@stats.TotalCustomersCount khách</div>
-                        <div class="bakery-kpi-subtext">
-                            <span class="bakery-badge bakery-badge-success text-[10px] py-0 px-1.5">+@stats.NewCustomersThisMonthCount mới</span>
-                            <span>trong tháng</span>
-                        </div>
-                    </div>
-                    <div class="bakery-kpi-iconbox bakery-kpi-amber">
-                        <iconify-icon icon="solar:users-group-two-rounded-bold"></iconify-icon>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 3. Revenue Update & Category Breakups (Biểu đồ doanh thu tài chính) -->
-            <div class="bakery-grid-main">
-                <!-- Left: Revenue Updates Stacked Bar Chart -->
-                <div class="bakery-card">
-                    <div class="bakery-card-body">
-                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                            <div>
-                                <h5 class="text-base font-bold text-dark dark:text-white mb-0.5">Báo Cáo Doanh Thu & Chi Phí</h5>
-                                <p class="text-xs text-bodytext mb-0">Biến động tài chính và lợi nhuận kinh doanh theo 12 tháng</p>
-                            </div>
-                            <div class="flex items-center gap-4 flex-wrap">
-                                <div class="flex items-center gap-3 text-xs">
-                                    <span class="flex items-center gap-1.5">
-                                        <span style="width: 10px; height: 10px; border-radius: 50%; background-color: #5d87ff; display: inline-block;"></span>
-                                        <span class="text-bodytext">Doanh thu</span>
-                                    </span>
-                                    <span class="flex items-center gap-1.5">
-                                        <span style="width: 10px; height: 10px; border-radius: 50%; background-color: #49beff; display: inline-block;"></span>
-                                        <span class="text-bodytext">Chi phí</span>
-                                    </span>
-                                </div>
-                                <select class="form-control text-xs py-1 px-2.5 w-auto border border-border dark:border-darkborder rounded-md bg-white dark:bg-dark">
-                                    <option selected>Năm 2026</option>
-                                    <option>Năm 2025</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div>
-                            <div id="revenue-updates"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Right: Category Breakup Donut & Weekly Earning -->
-                <div class="flex flex-col gap-6">
-                    <!-- Category Breakup Card -->
-                    <div class="bakery-card flex-1">
-                        <div class="bakery-card-body">
-                            <div class="flex items-center justify-between mb-2">
-                                <div>
-                                    <h5 class="text-sm font-bold text-dark dark:text-white mb-0.5">Tỷ Trọng Doanh Thu</h5>
-                                    <p class="text-xs text-bodytext mb-0">Tổng cộng: <strong class="text-dark dark:text-white">@($"{(stats.TotalCategoryRevenue / 1000000m):0.#} Tr")</strong></p>
-                                </div>
-                                <span class="bakery-badge bakery-badge-success text-[10px] py-0.5 px-2">
-                                    <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon> +12% vs 2025
-                                </span>
-                            </div>
-
-                            <div class="my-2 flex justify-center items-center">
-                                <div id="breakup" style="min-height: 165px; width: 100%;"></div>
-                            </div>
-
-                            <div class="flex flex-wrap items-center justify-around gap-2 pt-3 border-t border-border dark:border-darkborder text-center">
-                                @if (stats.CategoryBreakups != null)
-                                {
-                                    @foreach (var cat in stats.CategoryBreakups)
-                                    {
-                                        <div class="px-2">
-                                            <div class="flex items-center justify-center gap-1.5 text-[11px] text-bodytext">
-                                                <span style="width: 8px; height: 8px; border-radius: 50%; background-color: @cat.ColorHex; display: inline-block;"></span> @cat.CategoryName
-                                            </div>
-                                            <span class="font-bold text-dark dark:text-white text-xs">@cat.Percentage%</span>
-                                        </div>
-                                    }
-                                }
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Weekly Earning Card -->
-                    <div class="bakery-card flex-1">
-                        <div class="bakery-card-body pb-0">
-                            <div class="flex justify-between items-start mb-2">
-                                <div>
-                                    <h5 class="text-sm font-bold text-dark dark:text-white mb-1">Doanh Số Tuần Này</h5>
-                                    <h4 class="text-xl font-bold text-dark dark:text-white mb-1">68.2 Tr</h4>
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="bakery-badge bakery-badge-success text-[10px] py-0.5 px-1.5">
-                                            <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon> +14%
-                                        </span>
-                                        <span class="text-[11px] text-bodytext">tuần trước</span>
-                                    </div>
-                                </div>
-                                <div class="bakery-kpi-iconbox bakery-kpi-blue">
-                                    <iconify-icon icon="solar:dollar-bold" class="text-xl"></iconify-icon>
-                                </div>
-                            </div>
-                        </div>
-                        <div id="earning"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 4. Operational Section: Timeline & Best Sellers Table -->
-            <div class="bakery-grid-ops">
-                <!-- Left: Timeline Activities (Connected to Database Orders) -->
-                <div class="bakery-card">
-                    <div class="bakery-card-body">
-                        <h5 class="text-base font-bold text-dark dark:text-white mb-0.5">Tiến Trình Hoạt Động</h5>
-                        <p class="text-xs text-bodytext mb-4">Cập nhật thời gian thực từ quầy thu ngân & giao hàng</p>
-
-                        <div class="space-y-4">
-                            @if (stats.RecentActivities != null && stats.RecentActivities.Any())
+            <div class="dash-page">
+                <!-- 1. HEADER & LỐI TẮT NGHIỆP VỤ NHANH -->
+                <div class="dash-header">
+                    <div>
+                        <div class="dash-eyebrow">TRUNG TÂM ĐIỀU HÀNH HỆ THỐNG &bull; @DateTime.Now.ToString("dd/MM/yyyy")</div>
+                        <h2 class="dash-title">Tổng Quan Vận Hành BakerySystem</h2>
+                        <p class="dash-sub">
+                            @if (stats.ActionRequiredOrdersCount > 0)
                             {
-                                @for (int i = 0; i < stats.RecentActivities.Count; i++)
-                                {
-                                    var act = stats.RecentActivities[i];
-                                    bool isLast = i == stats.RecentActivities.Count - 1;
-                                    <div class="flex gap-3 items-start">
-                                        <div class="w-16 text-end text-xs text-bodytext shrink-0 pt-0.5 font-medium">@act.TimeText</div>
-                                        <div class="@(isLast ? "relative" : "relative after:absolute after:top-4 after:bottom-0 after:start-1.5 after:w-px after:bg-border dark:after:bg-darkborder")">
-                                            <div class="w-3.5 h-3.5 rounded-full bg-white dark:bg-dark border-2 border-@act.ColorType"></div>
-                                        </div>
-                                        <div class="grow @(isLast ? "" : "pb-3")">
-                                            <p class="text-xs font-semibold text-dark dark:text-white mb-0.5">@act.Title</p>
-                                            <span class="text-[11px] @(act.ColorType == "success" ? "text-success" : (act.ColorType == "primary" ? "text-primary" : "text-bodytext"))">@act.Detail</span>
-                                        </div>
-                                    </div>
-                                }
+                                <span>Đang có <strong class="dash-text-amber">@stats.ActionRequiredOrdersCount đơn hàng cần xử lý ngay</strong> &middot; @stats.DeliveredOrdersCount đơn đang giao cho khách.</span>
                             }
                             else
                             {
-                                <p class="text-xs text-bodytext italic">Chưa có hoạt động mới nào trong ngày.</p>
+                                <span>Tất cả đơn hàng đã được xử lý &middot; @stats.DeliveredOrdersCount đơn đang giao cho khách.</span>
                             }
-                        </div>
+                        </p>
+                    </div>
+
+                    <div class="dash-quick-actions">
+                        <button type="button" class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ReloadAsync" disabled="@isReloading">
+                            <iconify-icon icon="solar:restart-linear" class="text-base @(isReloading ? "dash-spin" : "")"></iconify-icon>
+                            <span>Làm mới</span>
+                        </button>
+                        <a href="/pos" class="bakery-btn bakery-btn-primary bakery-btn-sm">
+                            <iconify-icon icon="solar:cart-large-minimalistic-bold" class="text-base"></iconify-icon>
+                            <span>Bán hàng (POS)</span>
+                        </a>
+                        <a href="/orders" class="bakery-btn bakery-btn-outline bakery-btn-sm">
+                            <iconify-icon icon="solar:bill-list-bold" class="text-base"></iconify-icon>
+                            <span>Đơn hàng</span>
+                            @if (stats.ActionRequiredOrdersCount > 0)
+                            {
+                                <span class="dash-btn-badge">@stats.ActionRequiredOrdersCount</span>
+                            }
+                        </a>
+                        <a href="/import-receipts" class="bakery-btn bakery-btn-outline bakery-btn-sm">
+                            <iconify-icon icon="solar:box-minimalistic-bold" class="text-base"></iconify-icon>
+                            <span>Nhập kho</span>
+                        </a>
+                        <a href="/reports" class="bakery-btn bakery-btn-outline bakery-btn-sm">
+                            <iconify-icon icon="solar:chart-2-bold" class="text-base"></iconify-icon>
+                            <span>Báo cáo</span>
+                        </a>
                     </div>
                 </div>
 
-                <!-- Right: Best Selling Products Table (Admin Full View) -->
-                <div class="bakery-card">
-                    <div class="bakery-card-body">
-                        <div class="flex items-center justify-between mb-4">
+                <!-- 2. 4 THẺ CHỈ SỐ VẬN HÀNH TRỌNG TÂM (100% DỮ LIỆU THẬT) -->
+                <div class="dash-kpi-grid">
+                    <!-- KPI 1: Đơn cần xử lý -->
+                    <a href="/orders" class="dash-kpi-card @(stats.ActionRequiredOrdersCount > 0 ? "is-alert" : "")">
+                        <div class="dash-kpi-top">
                             <div>
-                                <h5 class="text-base font-bold text-dark dark:text-white mb-0.5">Top Món Bánh Bán Chạy Nhất</h5>
-                                <p class="text-xs text-bodytext mb-0">Hiệu suất và doanh số bán bánh thực tế từ hệ thống</p>
+                                <div class="dash-kpi-label">Đơn cần xử lý ngay</div>
+                                <div class="dash-kpi-val">@stats.ActionRequiredOrdersCount đơn</div>
                             </div>
-                            <a href="products" class="text-xs font-semibold text-primary hover:underline flex items-center gap-1">
-                                Xem toàn bộ menu <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon>
-                            </a>
+                            <span class="dash-kpi-icon @(stats.ActionRequiredOrdersCount > 0 ? "is-amber" : "is-emerald")">
+                                <iconify-icon icon="solar:bell-bing-bold"></iconify-icon>
+                            </span>
+                        </div>
+                        <div class="dash-kpi-badges">
+                            <span class="dash-pill @(stats.PendingOrdersCount > 0 ? "is-warn" : "is-neutral")">
+                                Chờ duyệt: @stats.PendingOrdersCount
+                            </span>
+                            <span class="dash-pill @(stats.ConfirmedOrdersCount > 0 ? "is-info" : "is-neutral")">
+                                Chờ giao: @stats.ConfirmedOrdersCount
+                            </span>
+                            <span class="dash-pill is-neutral">Đang giao: @stats.DeliveredOrdersCount</span>
+                        </div>
+                    </a>
+
+                    <!-- KPI 2: Doanh thu hôm nay (Thật) -->
+                    <a href="/reports" class="dash-kpi-card">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Doanh thu thực thu hôm nay</div>
+                                <div class="dash-kpi-val dash-text-blue">@($"{stats.TodayRevenue:N0} đ")</div>
+                            </div>
+                            <span class="dash-kpi-icon is-blue">
+                                <iconify-icon icon="solar:wallet-money-bold"></iconify-icon>
+                            </span>
+                        </div>
+                        <div class="dash-kpi-badges">
+                            @if (stats.TodayRevenueGrowthPercent.HasValue)
+                            {
+                                var g = stats.TodayRevenueGrowthPercent.Value;
+                                <span class="dash-pill @(g > 0 ? "is-up" : g < 0 ? "is-down" : "is-neutral")">
+                                    @(g > 0 ? "+" : "")@($"{g:F1}%") vs hôm qua
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="dash-pill is-neutral">@stats.TodayCompletedOrdersCount đơn hoàn tất hôm nay</span>
+                            }
+                            <span class="dash-pill is-info">Tháng này: @($"{stats.MonthRevenue:N0} đ")</span>
+                        </div>
+                    </a>
+
+                    <!-- KPI 3: Sức khỏe tồn kho & Menu -->
+                    <a href="/products" class="dash-kpi-card @((stats.OutOfStockProductsCount + stats.LowStockProductsCount) > 0 ? "is-warn-subtle" : "")">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Tồn kho &amp; Thực đơn</div>
+                                <div class="dash-kpi-val">@stats.TotalProductsCount món</div>
+                            </div>
+                            <span class="dash-kpi-icon is-emerald">
+                                <iconify-icon icon="solar:box-bold"></iconify-icon>
+                            </span>
+                        </div>
+                        <div class="dash-kpi-badges">
+                            <span class="dash-pill is-neutral">Tổng tồn: @($"{stats.TotalStockUnits:N0}") bánh</span>
+                            @if (stats.OutOfStockProductsCount > 0)
+                            {
+                                <span class="dash-pill is-down">Hết hàng: @stats.OutOfStockProductsCount</span>
+                            }
+                            @if (stats.LowStockProductsCount > 0)
+                            {
+                                <span class="dash-pill is-warn">Sắp hết: @stats.LowStockProductsCount</span>
+                            }
+                            @if (stats.OutOfStockProductsCount == 0 && stats.LowStockProductsCount == 0)
+                            {
+                                <span class="dash-pill is-up">Tồn kho ổn định</span>
+                            }
+                        </div>
+                    </a>
+
+                    <!-- KPI 4: Khách hàng & Khuyến mãi -->
+                    <a href="/promotions" class="dash-kpi-card">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Khách hàng &amp; Ưu đãi</div>
+                                <div class="dash-kpi-val">@stats.TotalCustomersCount khách</div>
+                            </div>
+                            <span class="dash-kpi-icon is-violet">
+                                <iconify-icon icon="solar:ticket-sale-bold"></iconify-icon>
+                            </span>
+                        </div>
+                        <div class="dash-kpi-badges">
+                            <span class="dash-pill is-info">@stats.ActiveCustomersThisMonthCount khách mua tháng này</span>
+                            <span class="dash-pill @(stats.ActivePromotionsCount > 0 ? "is-up" : "is-neutral")">
+                                @stats.ActivePromotionsCount KM đang chạy
+                            </span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- 3. HÀNG 1: TRÁI (HÀNG ĐỢI ĐƠN + CẢNH BÁO KHO) | PHẢI (BIỂU ĐỒ XU HƯỚNG THẬT) -->
+                <div class="dash-row-1">
+                    <!-- CỘT TRÁI: HÀNG ĐỢI ĐƠN & CẢNH BÁO TỒN KHO -->
+                    <div class="dash-col-stack">
+                        <!-- Card A: Hàng đợi đơn hàng cần xử lý -->
+                        <section class="dash-panel">
+                            <div class="dash-panel-head">
+                                <div>
+                                    <h3 class="dash-panel-title">
+                                        <iconify-icon icon="solar:clipboard-check-bold" class="dash-text-amber"></iconify-icon>
+                                        Hàng Đợi Đơn Hàng Cần Theo Dõi
+                                    </h3>
+                                    <p class="dash-panel-sub">Ưu tiên đơn mới chờ duyệt, đơn đã duyệt chờ giao và đơn đang giao.</p>
+                                </div>
+                                <a href="/orders" class="dash-link">Quản lý đơn &rarr;</a>
+                            </div>
+
+                            @if (!stats.ActionableOrders.Any())
+                            {
+                                <div class="dash-empty-ok">
+                                    <iconify-icon icon="solar:check-circle-bold" class="text-2xl dash-text-emerald"></iconify-icon>
+                                    <div>
+                                        <strong>Không có đơn hàng tồn đọng</strong>
+                                        <p>Tất cả đơn đặt hàng đều đã được xử lý hoàn tất.</p>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="dash-table-wrap">
+                                    <table class="dash-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 96px;">Mã đơn</th>
+                                                <th>Chi tiết &amp; Khách</th>
+                                                <th class="text-right" style="width: 105px;">Tổng tiền</th>
+                                                <th class="text-right" style="width: 118px;">Trạng thái</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var ord in stats.ActionableOrders)
+                                            {
+                                                <tr>
+                                                    <td>
+                                                        <a href="/orders?order=@ord.OrderID" class="bakery-code-badge">#HD-@ord.OrderID.ToString("D4")</a>
+                                                        <div class="dash-micro mt-0.5">@ord.OrderDate.ToString("dd/MM HH:mm")</div>
+                                                    </td>
+                                                    <td>
+                                                        <div class="dash-row-title truncate" style="max-width: 240px;" title="@ord.ItemsSummary">
+                                                            @ord.ItemsSummary
+                                                        </div>
+                                                        <div class="dash-micro">
+                                                            <span class="dash-channel-tag @(ord.IsOnline ? "is-online" : "is-pos")">@(ord.IsOnline ? "Online" : "POS")</span>
+                                                            &middot; @ord.CustomerName &middot; @ord.PaymentMethod
+                                                        </div>
+                                                    </td>
+                                                    <td class="text-right font-bold whitespace-nowrap">
+                                                        @($"{ord.FinalAmount:N0} đ")
+                                                    </td>
+                                                    <td class="text-right">
+                                                        <div class="dash-action-cell">
+                                                            <span class="dash-pill @GetOrderStatusPillClass(ord.Status)">@GetOrderStatusLabel(ord.Status)</span>
+                                                            <a href="/orders?order=@ord.OrderID" class="dash-mini-action">Xử lý &rarr;</a>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </section>
+
+                        <!-- Card B: Cảnh báo Tồn kho thấp / Hết hàng -->
+                        <section class="dash-panel flex-1">
+                            <div class="dash-panel-head">
+                                <div>
+                                    <h3 class="dash-panel-title">
+                                        <iconify-icon icon="solar:danger-triangle-bold" class="dash-text-red"></iconify-icon>
+                                        Cảnh Báo Tồn Kho (Hết hàng / Sắp hết &le; 10)
+                                    </h3>
+                                    <p class="dash-panel-sub">Các món cần bổ sung nguyên liệu hoặc nhập thêm hàng để không gián đoạn bán.</p>
+                                </div>
+                                <a href="/import-receipts" class="bakery-btn bakery-btn-outline bakery-btn-sm">
+                                    + Nhập kho ngay
+                                </a>
+                            </div>
+
+                            @if (!stats.LowStockAlerts.Any())
+                            {
+                                <div class="dash-empty-ok">
+                                    <iconify-icon icon="solar:shield-check-bold" class="text-2xl dash-text-emerald"></iconify-icon>
+                                    <div>
+                                        <strong>Tồn kho toàn bộ thực đơn đều an toàn</strong>
+                                        <p>Hiện không có sản phẩm nào dưới ngưỡng cảnh báo (10 cái).</p>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="dash-table-wrap">
+                                    <table class="dash-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Món bánh</th>
+                                                <th>Loại bánh</th>
+                                                <th class="text-right">Giá bán</th>
+                                                <th class="text-right" style="width: 100px;">Tồn kho</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var item in stats.LowStockAlerts)
+                                            {
+                                                <tr>
+                                                    <td class="dash-row-title">@item.ProductName</td>
+                                                    <td class="dash-micro">@item.CategoryName</td>
+                                                    <td class="text-right whitespace-nowrap">@($"{item.Price:N0} đ")</td>
+                                                    <td class="text-right">
+                                                        <span class="dash-pill @(item.Quantity <= 0 ? "is-down" : "is-warn")">
+                                                            @(item.Quantity <= 0 ? "Hết hàng" : $"Còn {item.Quantity}")
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </section>
+                    </div>
+
+                    <!-- CỘT PHẢI: BIỂU ĐỒ XU HƯỚNG THẬT (CHUYỂN NHANH 7 NGÀY / 6 THÁNG) -->
+                    <section class="dash-panel dash-chart-panel">
+                        <div class="dash-panel-head">
+                            <div>
+                                <h3 class="dash-panel-title">
+                                    <iconify-icon icon="solar:graph-up-bold" class="dash-text-blue"></iconify-icon>
+                                    @(trendMode == "7d" ? "Xu Hướng 7 Ngày Gần Nhất" : "Xu Hướng 6 Tháng Gần Nhất")
+                                </h3>
+                                <p class="dash-panel-sub">
+                                    @if (trendMode == "7d")
+                                    {
+                                        <span>Tổng 7 ngày: <strong class="dash-text-blue">@($"{stats.Last7DaysRevenue:N0} đ")</strong> &middot; Hôm nay: POS @($"{stats.TodayPosRevenue:N0} đ") | Online @($"{stats.TodayOnlineRevenue:N0} đ")</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Tổng 6 tháng: <strong class="dash-text-blue">@($"{stats.Last6MonthsRevenue:N0} đ")</strong> &middot; Tính từ các đơn hàng hoàn tất thực tế</span>
+                                    }
+                                </p>
+                            </div>
+                            <div class="dash-seg-group">
+                                <button type="button" class="dash-seg-btn @(trendMode == "7d" ? "is-active" : "")"
+                                        @onclick='() => SetTrendMode("7d")'>7 ngày</button>
+                                <button type="button" class="dash-seg-btn @(trendMode == "6m" ? "is-active" : "")"
+                                        @onclick='() => SetTrendMode("6m")'>6 tháng</button>
+                            </div>
                         </div>
 
-                        <div class="bakery-table-responsive">
-                            <table class="bakery-table">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 50px;">Hạng</th>
-                                        <th>Tên món bánh</th>
-                                        <th>Loại sản phẩm</th>
-                                        <th class="text-center" style="width: 110px;">Đánh giá</th>
-                                        <th class="text-right" style="width: 120px;">Doanh số</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @if (stats.TopSellingProducts != null && stats.TopSellingProducts.Any())
-                                    {
+                        <div id="dashboard-7day-chart" style="min-height: 255px; flex: 1;"></div>
+
+                        <div class="dash-chart-foot">
+                            <span class="dash-micro">Dữ liệu đồng bộ trực tiếp từ cơ sở dữ liệu BakerySystem</span>
+                            <a href="/reports" class="dash-link">Xem báo cáo chi tiết Quý &rarr;</a>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- 4. HÀNG 2: TOP MÓN BÁN CHẠY (THẬT) & NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG -->
+                <div class="dash-row-2">
+                    <!-- Top Selling Products -->
+                    <section class="dash-panel">
+                        <div class="dash-panel-head">
+                            <div>
+                                <h3 class="dash-panel-title">
+                                    <iconify-icon icon="solar:cup-star-bold" class="dash-text-amber"></iconify-icon>
+                                    Top Món Bánh Bán Chạy Nhất
+                                </h3>
+                                <p class="dash-panel-sub">Tính từ các đơn hàng đã hoàn tất thực tế trên hệ thống.</p>
+                            </div>
+                            <a href="/products" class="dash-link">Toàn bộ menu &rarr;</a>
+                        </div>
+
+                        @if (!stats.TopSellingProducts.Any())
+                        {
+                            <div class="dash-empty-inline">Chưa có dữ liệu đơn hoàn tất để xếp hạng sản phẩm.</div>
+                        }
+                        else
+                        {
+                            <div class="dash-table-wrap">
+                                <table class="dash-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 40px;">#</th>
+                                            <th>Món bánh</th>
+                                            <th class="text-center">Đã bán</th>
+                                            <th class="text-center">Tồn</th>
+                                            <th class="text-right">Doanh số</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
                                         @foreach (var prod in stats.TopSellingProducts)
                                         {
                                             <tr>
                                                 <td>
-                                                    <span class="inline-flex items-center justify-center w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold">
-                                                        @prod.Rank.ToString("D2")
+                                                    <span class="dash-rank @(prod.Rank == 1 ? "is-top1" : prod.Rank == 2 ? "is-top2" : prod.Rank == 3 ? "is-top3" : "")">
+                                                        @prod.Rank
                                                     </span>
                                                 </td>
-                                                <td class="font-medium text-slate-900 dark:text-white">
-                                                    @prod.ProductName
+                                                <td>
+                                                    <div class="dash-row-title">@prod.ProductName</div>
+                                                    <div class="dash-micro">@prod.CategoryName</div>
                                                 </td>
-                                                <td class="text-xs text-slate-500">
-                                                    @prod.CategoryName
-                                                </td>
+                                                <td class="text-center font-bold">@prod.QuantitySold</td>
                                                 <td class="text-center">
-                                                    <span class="bakery-badge @(prod.Rank == 1 ? "bakery-badge-success" : (prod.Rank == 2 ? "bakery-badge-primary" : "bakery-badge-secondary")) text-[11px]">
-                                                        @prod.LevelBadge
+                                                    <span class="dash-pill @(prod.CurrentStock <= 0 ? "is-down" : prod.CurrentStock <= 10 ? "is-warn" : "is-neutral")">
+                                                        @prod.CurrentStock
                                                     </span>
                                                 </td>
-                                                <td class="text-right font-semibold text-slate-900 dark:text-white">
-                                                    @(prod.TotalRevenue >= 1000000m ? $"{(prod.TotalRevenue / 1000000m):0.#} Tr" : $"{prod.TotalRevenue:N0} đ")
-                                                </td>
+                                                <td class="text-right font-bold dash-text-blue whitespace-nowrap">@($"{prod.TotalRevenue:N0} đ")</td>
                                             </tr>
                                         }
-                                    }
-                                    else
-                                    {
-                                        <tr>
-                                            <td colspan="5" class="text-center py-4 text-xs text-bodytext italic">Chưa có dữ liệu bán hàng.</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </section>
+
+                    <!-- Real-time System Timeline -->
+                    <section class="dash-panel">
+                        <div class="dash-panel-head">
+                            <div>
+                                <h3 class="dash-panel-title">
+                                    <iconify-icon icon="solar:history-bold" class="dash-text-blue"></iconify-icon>
+                                    Nhật Ký Hoạt Động Hệ Thống
+                                </h3>
+                                <p class="dash-panel-sub">Các sự kiện đơn hàng và nhập kho mới nhất.</p>
+                            </div>
+                            <a href="/orders" class="dash-link">Xem tất cả &rarr;</a>
                         </div>
-                    </div>
+
+                        @if (!stats.RecentActivities.Any())
+                        {
+                            <div class="dash-empty-inline">Chưa có hoạt động mới nào.</div>
+                        }
+                        else
+                        {
+                            <div class="dash-timeline">
+                                @foreach (var act in stats.RecentActivities)
+                                {
+                                    <a href="@(act.LinkUrl ?? "/orders")" class="dash-timeline-item">
+                                        <span class="dash-timeline-dot is-@act.ColorType"></span>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="dash-row-title truncate">@act.Title</span>
+                                                <span class="dash-micro shrink-0 font-mono">@act.TimeText</span>
+                                            </div>
+                                            <div class="dash-micro truncate">@act.Detail</div>
+                                        </div>
+                                    </a>
+                                }
+                            </div>
+                        }
+                    </section>
+                </div>
+
+                <!-- 5. HÀNG 3: KHUYẾN MÃI ĐANG CHẠY & PHIẾU NHẬP KHO GẦN NHẤT (CÂN BẰNG 2 CỘT) -->
+                <div class="dash-row-3">
+                    <section class="dash-panel">
+                        <div class="dash-panel-head">
+                            <div>
+                                <h3 class="dash-panel-title">
+                                    <iconify-icon icon="solar:ticket-sale-bold" class="dash-text-violet"></iconify-icon>
+                                    Chương Trình Khuyến Mãi Đang Chạy (@stats.ActivePromotionsCount)
+                                </h3>
+                                <p class="dash-panel-sub">Các mã giảm giá và ưu đãi đang có hiệu lực trên POS &amp; WebShop.</p>
+                            </div>
+                            <a href="/promotions" class="dash-link">Quản lý KM &rarr;</a>
+                        </div>
+
+                        @if (!stats.ActivePromotions.Any())
+                        {
+                            <div class="dash-empty-inline">Hiện chưa có chương trình khuyến mãi nào đang kích hoạt.</div>
+                        }
+                        else
+                        {
+                            <div class="dash-compact-list">
+                                @foreach (var pr in stats.ActivePromotions)
+                                {
+                                    <div class="dash-compact-row">
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="dash-promo-code">@pr.PromotionCode</span>
+                                                <span class="dash-row-title truncate">@pr.PromotionName</span>
+                                            </div>
+                                            <div class="dash-micro">Hết hạn: @pr.EndDate.ToString("dd/MM/yyyy")</div>
+                                        </div>
+                                        <span class="dash-pill @(pr.DaysRemaining <= 3 ? "is-warn" : "is-up") shrink-0">
+                                            Còn @pr.DaysRemaining ngày
+                                        </span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+
+                    <section class="dash-panel">
+                        <div class="dash-panel-head">
+                            <div>
+                                <h3 class="dash-panel-title">
+                                    <iconify-icon icon="solar:clipboard-list-bold" class="dash-text-emerald"></iconify-icon>
+                                    Phiếu Nhập Kho Gần Nhất
+                                </h3>
+                                <p class="dash-panel-sub">Theo dõi dòng nhập nguyên liệu &amp; trạng thái duyệt kho.</p>
+                            </div>
+                            <a href="/import-receipt-management" class="dash-link">Quản lý phiếu nhập &rarr;</a>
+                        </div>
+
+                        @if (!stats.RecentImports.Any())
+                        {
+                            <div class="dash-empty-inline">Chưa có phiếu nhập kho nào trong hệ thống.</div>
+                        }
+                        else
+                        {
+                            <div class="dash-compact-list">
+                                @foreach (var imp in stats.RecentImports)
+                                {
+                                    <div class="dash-compact-row">
+                                        <div class="min-w-0">
+                                            <div class="dash-row-title truncate">#PN-@imp.ReceiptID.ToString("D4") &middot; @imp.SupplierName</div>
+                                            <div class="dash-micro">@imp.ReceiptDate.ToString("dd/MM/yyyy HH:mm")</div>
+                                        </div>
+                                        <div class="text-right shrink-0">
+                                            <div class="font-bold text-xs whitespace-nowrap">@($"{imp.TotalAmount:N0} đ")</div>
+                                            <span class="dash-micro @(imp.Status == ImportReceiptStatus.Completed ? "dash-text-emerald" : "dash-text-amber")">
+                                                @(imp.Status == ImportReceiptStatus.Completed ? "Đã nhập kho" : "Chờ duyệt")
+                                            </span>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
                 </div>
             </div>
         </Authorized>
     </AuthorizeView>
 
+    <!-- GIAO DIỆN CA TRỰC DÀNH CHO NHÂN VIÊN (KHÔNG HIỂN THỊ DOANH THU / LỢI NHUẬN) -->
     <AuthorizeView Roles="Employee">
         <Authorized>
-            <!-- ========================================================
-                 BẢNG ĐIỀU KHIỂN DÀNH CHO NHÂN VIÊN (CA TRỰC BÁN HÀNG)
-                 Chỉ hiển thị thông tin ca trực: Số đơn đang chuẩn bị, đơn đang giao, lối tắt bán hàng POS, tra cứu menu
-                 TUYỆT ĐỐI KHÔNG HIỂN THỊ DOANH THU HOẶC LỢI NHUẬN CỦA CHỦ TIỆM
-                 ======================================================== -->
-            <div class="bakery-page-header pb-3 border-b border-border dark:border-darkborder">
-                <div>
-                    <h2 class="text-lg sm:text-xl font-semibold text-dark dark:text-white mb-0.5">Bảng Điều Khiển Ca Trực Bán Hàng</h2>
-                    <p class="text-xs text-slate-500 mb-0">Chào bạn! Chúc bạn một ngày làm việc hiệu quả &bull; Ca trực: @DateTime.Today.ToString("dd/MM/yyyy")</p>
-                </div>
-                <div class="bakery-page-actions">
-                    <a href="pos" class="bakery-btn bakery-btn-primary bakery-btn-sm shadow-sm inline-flex items-center gap-1.5">
-                        <iconify-icon icon="solar:cart-large-minimalistic-bold" class="text-base"></iconify-icon>
-                        <span>Mở Bán Hàng (POS)</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- Thẻ nhiệm vụ ca trực (3 thẻ trọng tâm) -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-4">
-                <div class="bakery-card p-4 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center shrink-0">
-                        <iconify-icon icon="solar:box-minimalistic-bold" class="text-2xl"></iconify-icon>
-                    </div>
+            <div class="dash-page">
+                <div class="dash-header">
                     <div>
-                        <span class="text-xs text-slate-500 font-medium block">Đang chuẩn bị hàng</span>
-                        <div class="text-xl font-bold text-slate-900 dark:text-white">@stats.BakingOrdersCount đơn hàng</div>
-                        <span class="text-[11px] text-blue-600">Cần theo dõi chuẩn bị</span>
+                        <div class="dash-eyebrow">CA TRỰC BÁN HÀNG &bull; @DateTime.Today.ToString("dd/MM/yyyy")</div>
+                        <h2 class="dash-title">Bảng Điều Khiển Nhân Viên</h2>
+                        <p class="dash-sub">Theo dõi đơn hàng cần chuẩn bị, đơn đang giao và thao tác bán hàng nhanh tại quầy.</p>
                     </div>
-                </div>
-
-                <div class="bakery-card p-4 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center shrink-0">
-                        <iconify-icon icon="solar:delivery-bold" class="text-2xl"></iconify-icon>
-                    </div>
-                    <div>
-                        <span class="text-xs text-slate-500 font-medium block">Đang giao cho khách</span>
-                        <div class="text-xl font-bold text-slate-900 dark:text-white">@stats.ShippingOrdersCount đơn hàng</div>
-                        <span class="text-[11px] text-emerald-600">Shipper đang vận chuyển</span>
-                    </div>
-                </div>
-
-                <div class="bakery-card p-4 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
-                        <iconify-icon icon="solar:bag-5-bold" class="text-2xl"></iconify-icon>
-                    </div>
-                    <div>
-                        <span class="text-xs text-slate-500 font-medium block">Món bánh sẵn sàng bán</span>
-                        <div class="text-xl font-bold text-slate-900 dark:text-white">@stats.TotalProductsCount món bánh</div>
-                        <span class="text-[11px] text-amber-600">Kiểm tra giá & tồn kho</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 2 Lối tắt hành động nhanh cho nhân viên -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-4">
-                <a href="pos" class="bakery-card p-5 hover:border-primary transition-all group block">
-                    <div class="flex items-start justify-between">
-                        <div>
-                            <span class="bakery-badge bakery-badge-primary text-[10px] uppercase font-bold tracking-wide mb-2 inline-block">Nghiệp vụ chính</span>
-                            <h3 class="text-base font-bold text-slate-900 dark:text-white group-hover:text-primary transition-colors mb-1">
-                                Màn hình Bán hàng tại quầy (POS)
-                            </h3>
-                            <p class="text-xs text-slate-500 mb-0">
-                                Chọn bánh theo thực đơn, tính tiền nhanh, áp mã ưu đãi và in hóa đơn cho khách tại quầy.
-                            </p>
-                        </div>
-                        <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all shrink-0">
-                            <iconify-icon icon="solar:arrow-right-linear" class="text-lg"></iconify-icon>
-                        </div>
-                    </div>
-                </a>
-
-                <a href="orders" class="bakery-card p-5 hover:border-primary transition-all group block">
-                    <div class="flex items-start justify-between">
-                        <div>
-                            <span class="bakery-badge bakery-badge-success text-[10px] uppercase font-bold tracking-wide mb-2 inline-block">Xử lý đơn</span>
-                            <h3 class="text-base font-bold text-slate-900 dark:text-white group-hover:text-primary transition-colors mb-1">
-                                Quản lý Đơn đặt hàng
-                            </h3>
-                            <p class="text-xs text-slate-500 mb-0">
-                                Tiếp nhận đơn online từ khách, chuyển trạng thái duyệt đơn, chuẩn bị hàng và xuất giao hàng.
-                            </p>
-                        </div>
-                        <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all shrink-0">
-                            <iconify-icon icon="solar:arrow-right-linear" class="text-lg"></iconify-icon>
-                        </div>
-                    </div>
-                </a>
-            </div>
-
-            <!-- Danh sách Top món bánh bán chạy (để nhân viên tư vấn khách) -->
-            <div class="bakery-card my-4">
-                <div class="bakery-card-body">
-                    <div class="flex items-center justify-between mb-3">
-                        <div>
-                            <h5 class="text-sm font-bold text-dark dark:text-white mb-0.5">Món Bánh Được Yêu Thích Nhất (Gợi ý tư vấn khách)</h5>
-                            <p class="text-xs text-bodytext mb-0">Danh sách các món bánh bán chạy nhất tiệm để nhân viên giới thiệu cho khách mua bánh</p>
-                        </div>
-                        <a href="products" class="text-xs font-semibold text-primary hover:underline flex items-center gap-1">
-                            Tra cứu bảng giá <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon>
+                    <div class="dash-quick-actions">
+                        <a href="/pos" class="bakery-btn bakery-btn-primary bakery-btn-sm">
+                            <iconify-icon icon="solar:cart-large-minimalistic-bold" class="text-base"></iconify-icon>
+                            <span>Mở Bán Hàng (POS)</span>
+                        </a>
+                        <a href="/orders" class="bakery-btn bakery-btn-outline bakery-btn-sm">
+                            <iconify-icon icon="solar:bill-list-bold" class="text-base"></iconify-icon>
+                            <span>Xử lý Đơn hàng</span>
                         </a>
                     </div>
+                </div>
 
-                    <div class="bakery-table-responsive">
-                        <table class="bakery-table">
-                            <thead>
-                                <tr>
-                                    <th style="width: 50px;">Hạng</th>
-                                    <th>Tên món bánh</th>
-                                    <th>Loại sản phẩm</th>
-                                    <th class="text-center" style="width: 120px;">Trạng thái</th>
-                                    <th class="text-center" style="width: 100px;">Thao tác</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @if (stats.TopSellingProducts != null && stats.TopSellingProducts.Any())
-                                {
-                                    @foreach (var prod in stats.TopSellingProducts)
+                <div class="dash-kpi-grid">
+                    <a href="/orders" class="dash-kpi-card @(stats.PendingOrdersCount > 0 ? "is-alert" : "")">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Đơn mới chờ duyệt</div>
+                                <div class="dash-kpi-val">@stats.PendingOrdersCount đơn</div>
+                            </div>
+                            <span class="dash-kpi-icon is-amber"><iconify-icon icon="solar:clock-circle-bold"></iconify-icon></span>
+                        </div>
+                        <div class="dash-micro">Cần xác nhận giữ bánh ngay</div>
+                    </a>
+
+                    <a href="/orders" class="dash-kpi-card">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Đã duyệt chờ giao</div>
+                                <div class="dash-kpi-val">@stats.ConfirmedOrdersCount đơn</div>
+                            </div>
+                            <span class="dash-kpi-icon is-blue"><iconify-icon icon="solar:box-minimalistic-bold"></iconify-icon></span>
+                        </div>
+                        <div class="dash-micro">Chuẩn bị đóng gói &amp; giao hàng</div>
+                    </a>
+
+                    <a href="/orders" class="dash-kpi-card">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Đang giao cho khách</div>
+                                <div class="dash-kpi-val">@stats.DeliveredOrdersCount đơn</div>
+                            </div>
+                            <span class="dash-kpi-icon is-emerald"><iconify-icon icon="solar:delivery-bold"></iconify-icon></span>
+                        </div>
+                        <div class="dash-micro">Chờ khách xác nhận đã nhận</div>
+                    </a>
+
+                    <a href="/products" class="dash-kpi-card">
+                        <div class="dash-kpi-top">
+                            <div>
+                                <div class="dash-kpi-label">Menu sẵn sàng bán</div>
+                                <div class="dash-kpi-val">@stats.TotalProductsCount món</div>
+                            </div>
+                            <span class="dash-kpi-icon is-violet"><iconify-icon icon="solar:bag-5-bold"></iconify-icon></span>
+                        </div>
+                        <div class="dash-micro">
+                            @((stats.OutOfStockProductsCount + stats.LowStockProductsCount) > 0
+                                ? $"{stats.OutOfStockProductsCount + stats.LowStockProductsCount} món sắp/đã hết hàng"
+                                : "Đủ hàng phục vụ ca trực")
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Danh sách đơn cần xử lý trong ca trực -->
+                <section class="dash-panel">
+                    <div class="dash-panel-head">
+                        <div>
+                            <h3 class="dash-panel-title">
+                                <iconify-icon icon="solar:clipboard-check-bold" class="dash-text-amber"></iconify-icon>
+                                Đơn Hàng Cần Xử Lý Trong Ca Trực
+                            </h3>
+                            <p class="dash-panel-sub">Bấm vào từng đơn để duyệt hoặc chuyển sang trạng thái giao hàng.</p>
+                        </div>
+                        <a href="/orders" class="dash-link">Mở trang Đơn hàng &rarr;</a>
+                    </div>
+
+                    @if (!stats.ActionableOrders.Any())
+                    {
+                        <div class="dash-empty-ok">
+                            <iconify-icon icon="solar:check-circle-bold" class="text-2xl dash-text-emerald"></iconify-icon>
+                            <div>
+                                <strong>Hiện không có đơn chờ xử lý</strong>
+                                <p>Bạn có thể mở màn hình POS để phục vụ khách mua trực tiếp tại quầy.</p>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="dash-table-wrap">
+                            <table class="dash-table">
+                                <thead>
+                                    <tr>
+                                        <th>Mã đơn</th>
+                                        <th>Món bánh</th>
+                                        <th>Trạng thái</th>
+                                        <th class="text-right">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var ord in stats.ActionableOrders)
                                     {
                                         <tr>
                                             <td>
-                                                <span class="inline-flex items-center justify-center w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold">
-                                                    @prod.Rank.ToString("D2")
-                                                </span>
+                                                <span class="bakery-code-badge">#HD-@ord.OrderID.ToString("D4")</span>
+                                                <div class="dash-micro">@ord.OrderDate.ToString("dd/MM HH:mm")</div>
                                             </td>
-                                            <td class="font-medium text-slate-900 dark:text-white">
-                                                @prod.ProductName
+                                            <td>
+                                                <div class="dash-row-title">@ord.ItemsSummary</div>
+                                                <div class="dash-micro">@(ord.IsOnline ? "Đặt Online" : "Tại quầy") &middot; @ord.ItemCount món</div>
                                             </td>
-                                            <td class="text-xs text-slate-500">
-                                                @prod.CategoryName
+                                            <td>
+                                                <span class="dash-pill @GetOrderStatusPillClass(ord.Status)">@GetOrderStatusLabel(ord.Status)</span>
                                             </td>
-                                            <td class="text-center">
-                                                <span class="bakery-badge bakery-badge-success text-[11px]">
-                                                    @prod.LevelBadge
-                                                </span>
-                                            </td>
-                                            <td class="text-center">
-                                                <a href="pos" class="text-xs text-primary font-medium hover:underline">
-                                                    Bán ngay
-                                                </a>
+                                            <td class="text-right">
+                                                <a href="/orders?order=@ord.OrderID" class="dash-mini-action">Xử lý &rarr;</a>
                                             </td>
                                         </tr>
                                     }
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
             </div>
         </Authorized>
     </AuthorizeView>
@@ -458,32 +654,107 @@ else
 
 @code {
     private DashboardStatsDto? stats;
+    private bool isReloading;
+    private bool chartNeedsRender;
+    private bool isAdmin;
+    private bool isDisposed;
+    private string trendMode = "7d"; // "7d" | "6m"
+    private bool userPickedTrendMode;
 
     protected override async Task OnInitializedAsync()
     {
-        // Lấy dữ liệu thật từ cơ sở dữ liệu backend qua IDashboardService
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        isAdmin = authState.User.IsInRole("Admin");
+
+        await LoadDataAsync();
+        NotifService.OnOrderChanged += HandleOrderChanged;
+    }
+
+    private async Task LoadDataAsync()
+    {
         stats = await DashboardService.GetDashboardStatsAsync();
+        if (!userPickedTrendMode && stats.Last7DaysRevenue == 0 && stats.Last6MonthsRevenue > 0)
+        {
+            trendMode = "6m";
+        }
+        chartNeedsRender = true;
+    }
+
+    private void SetTrendMode(string mode)
+    {
+        userPickedTrendMode = true;
+        trendMode = mode;
+        chartNeedsRender = true;
+    }
+
+    private async Task ReloadAsync()
+    {
+        isReloading = true;
+        try
+        {
+            await LoadDataAsync();
+        }
+        finally
+        {
+            isReloading = false;
+        }
+    }
+
+    private void HandleOrderChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (isDisposed) return;
+            await LoadDataAsync();
+            StateHasChanged();
+        });
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        bool isAdmin = authState.User.IsInRole("Admin");
-
-        // Chỉ khởi tạo biểu đồ ApexCharts khi người dùng là Admin (các container DOM mới tồn tại)
-        if (isAdmin && stats != null)
+        if (isAdmin && stats != null && chartNeedsRender)
         {
-            var series = stats.CategoryBreakups.Select(c => c.Percentage).ToArray();
-            var labels = stats.CategoryBreakups.Select(c => c.CategoryName).ToArray();
+            chartNeedsRender = false;
             try
             {
                 await Task.Delay(50);
-                await JS.InvokeVoidAsync("initBakeryDashboardCharts", series, labels);
+                var trendSource = trendMode == "6m" ? stats.Last6MonthsTrend : stats.Last7DaysTrend;
+                var labels = trendSource.Select(x => x.Label).ToArray();
+                var revSeries = trendSource.Select(x => (double)x.Revenue).ToArray();
+                var orderCounts = trendSource.Select(x => (double)x.OrderCount).ToArray();
+                await JS.InvokeVoidAsync("renderDashboard7DayChart", "dashboard-7day-chart", labels, revSeries, orderCounts);
             }
             catch
             {
-                // Silently ignore navigation disconnects
+                // Ignore disconnected circuit during navigation
             }
         }
+    }
+
+    private static string GetOrderStatusLabel(string status) => status switch
+    {
+        OrderStatus.Pending => "Chờ duyệt",
+        OrderStatus.Confirmed => "Đã duyệt",
+        OrderStatus.InProgress => "Đang chuẩn bị",
+        OrderStatus.Delivered or OrderStatus.Shipping => "Đang giao",
+        OrderStatus.Completed => "Hoàn tất",
+        OrderStatus.Cancelled => "Đã hủy",
+        _ => status
+    };
+
+    private static string GetOrderStatusPillClass(string status) => status switch
+    {
+        OrderStatus.Pending => "is-warn",
+        OrderStatus.Confirmed or OrderStatus.InProgress => "is-info",
+        OrderStatus.Delivered or OrderStatus.Shipping => "is-violet",
+        OrderStatus.Completed => "is-up",
+        OrderStatus.Cancelled => "is-down",
+        _ => "is-neutral"
+    };
+
+    public void Dispose()
+    {
+        isDisposed = true;
+        NotifService.OnOrderChanged -= HandleOrderChanged;
     }
 }

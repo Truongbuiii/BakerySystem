@@ -1,177 +1,131 @@
 /**
- * BakerySystem Dashboard ApexCharts Integration
+ * BakerySystem Dashboard ApexCharts Integration (100% Real Database Data)
  */
 
-window.initBakeryDashboardCharts = function (categorySeries, categoryLabels) {
+window.__bakeryDashboardTrendChart = null;
+
+window.renderDashboard7DayChart = function (elementId, labels, revSeries, orderCounts) {
     if (typeof ApexCharts === 'undefined') {
-        setTimeout(function() {
-            window.initBakeryDashboardCharts(categorySeries, categoryLabels);
+        setTimeout(function () {
+            window.renderDashboard7DayChart(elementId, labels, revSeries, orderCounts);
         }, 120);
         return;
     }
 
-    // 1. Revenue Updates Stacked Bar Chart
-    const revenueEl = document.querySelector("#revenue-updates");
-    if (revenueEl) {
-        revenueEl.innerHTML = "";
-        const revenueChartOptions = {
-            series: [
-                {
-                    name: 'Doanh thu bánh (triệu)',
-                    data: [15, 27, 22, 30, 18, 25, 24, 32, 28, 35, 30, 38],
-                    color: '#1e40af',
-                },
-                {
-                    name: 'Chi phí nguyên liệu (triệu)',
-                    data: [-8, -11, -9, -12, -7, -10, -9, -13, -11, -14, -12, -15],
-                    color: '#94a3b8',
-                },
-            ],
-            chart: {
-                type: 'bar',
-                fontFamily: "inherit",
-                foreColor: '#adb0bb',
-                toolbar: { show: false },
-                height: 320,
-                stacked: true,
+    const el = document.getElementById(elementId);
+    if (!el) return;
+
+    if (window.__bakeryDashboardTrendChart) {
+        try { window.__bakeryDashboardTrendChart.destroy(); } catch { }
+        window.__bakeryDashboardTrendChart = null;
+    }
+    el.innerHTML = "";
+
+    const isDark = document.documentElement.classList.contains('dark');
+    const axisColor = isDark ? '#94a3b8' : '#64748b';
+    const hasRev = Array.isArray(revSeries) && revSeries.some(v => v > 0);
+    const hasOrders = Array.isArray(orderCounts) && orderCounts.some(v => v > 0);
+
+    const options = {
+        series: [
+            { name: 'Doanh thu thực thu', type: 'column', data: revSeries || [] },
+            { name: 'Số đơn hoàn tất', type: 'line', data: orderCounts || [] }
+        ],
+        chart: {
+            height: 245,
+            type: 'line',
+            stacked: false,
+            toolbar: { show: false },
+            fontFamily: 'inherit',
+            animations: { speed: 320 }
+        },
+        colors: ['#2563eb', '#10b981'],
+        stroke: {
+            width: [0, 3],
+            curve: 'smooth'
+        },
+        plotOptions: {
+            bar: {
+                horizontal: false,
+                columnWidth: '46%',
+                borderRadius: 6,
+                borderRadiusApplication: 'end'
+            }
+        },
+        markers: {
+            size: [0, 4],
+            strokeWidth: 2,
+            hover: { size: 6 }
+        },
+        dataLabels: { enabled: false },
+        xaxis: {
+            categories: labels || [],
+            labels: {
+                style: { colors: axisColor, fontSize: '11px', fontWeight: 600 }
             },
-            plotOptions: {
-                bar: {
-                    horizontal: false,
-                    barHeight: "60%",
-                    columnWidth: "36%",
-                    borderRadius: 5,
-                    borderRadiusApplication: 'end',
-                    borderRadiusWhenStacked: 'all',
-                },
-            },
-            stroke: { show: false },
-            dataLabels: { enabled: false },
-            legend: { show: false },
-            grid: {
-                borderColor: 'rgba(0,0,0,0.06)',
-                strokeDashArray: 3,
-                xaxis: { lines: { show: false } },
-            },
-            yaxis: {
-                min: -20,
-                max: 45,
-                tickAmount: 5,
+            axisBorder: { show: false },
+            axisTicks: { show: false }
+        },
+        yaxis: [
+            {
+                seriesName: 'Doanh thu thực thu',
+                min: 0,
+                max: hasRev ? undefined : 1000000,
+                tickAmount: 4,
                 labels: {
+                    style: { colors: axisColor, fontSize: '11px' },
                     formatter: function (val) {
-                        return val + "Tr";
+                        const abs = Math.abs(val);
+                        if (abs >= 1000000) return (val / 1000000).toFixed(1) + ' tr';
+                        if (abs >= 1000) return (val / 1000).toFixed(0) + ' k';
+                        return Math.round(val);
                     }
                 }
             },
-            xaxis: {
-                categories: ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"],
-                axisBorder: { show: false },
-            },
-            tooltip: {
-                theme: document.documentElement.classList.contains('dark') ? "dark" : "light",
-                y: {
-                    formatter: function (val) {
-                        return Math.abs(val) + " triệu VNĐ";
-                    }
+            {
+                opposite: true,
+                seriesName: 'Số đơn hoàn tất',
+                min: 0,
+                max: hasOrders ? undefined : 4,
+                tickAmount: 4,
+                labels: {
+                    style: { colors: '#059669', fontSize: '11px' },
+                    formatter: function (val) { return Math.round(val) + ' đơn'; }
                 }
-            },
-        };
-        const revChart = new ApexCharts(revenueEl, revenueChartOptions);
-        revChart.render();
-    }
+            }
+        ],
+        grid: {
+            borderColor: isDark ? '#334155' : '#e2e8f0',
+            strokeDashArray: 3,
+            xaxis: { lines: { show: false } }
+        },
+        tooltip: {
+            shared: true,
+            intersect: false,
+            theme: isDark ? 'dark' : 'light',
+            y: {
+                formatter: function (val, opts) {
+                    if (val === null || val === undefined) return '0';
+                    if (opts && opts.seriesIndex === 1) {
+                        return Math.round(val) + ' đơn hoàn tất';
+                    }
+                    return new Intl.NumberFormat('vi-VN').format(Math.round(val)) + ' đ';
+                }
+            }
+        },
+        legend: {
+            position: 'top',
+            horizontalAlign: 'right',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            labels: { colors: isDark ? '#cbd5e1' : '#334155' },
+            markers: { radius: 4 }
+        }
+    };
 
-    // 2. Category Breakup Donut Chart
-    const breakupEl = document.querySelector("#breakup");
-    if (breakupEl && typeof ApexCharts !== 'undefined') {
-        breakupEl.innerHTML = "";
-        const seriesData = (categorySeries && categorySeries.length > 0) ? categorySeries : [45, 35, 20];
-        const labelsData = (categoryLabels && categoryLabels.length > 0) ? categoryLabels : ["Bánh kem", "Bánh ngọt", "Bánh mì"];
-        const breakupOptions = {
-            series: seriesData,
-            labels: labelsData,
-            chart: {
-                height: 175,
-                type: "donut",
-                fontFamily: "inherit",
-                foreColor: "#adb0bb",
-            },
-            colors: ["#1e40af", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6"],
-            plotOptions: {
-                pie: {
-                    startAngle: 0,
-                    endAngle: 360,
-                    donut: {
-                        size: '72%',
-                    },
-                },
-            },
-            stroke: { show: false },
-            dataLabels: { enabled: false },
-            legend: { show: false },
-            tooltip: {
-                theme: document.documentElement.classList.contains('dark') ? "dark" : "light",
-                fillSeriesColor: false,
-                y: {
-                    formatter: function (val) {
-                        return val + "% tỷ trọng";
-                    }
-                }
-            },
-        };
-        const breakupChart = new ApexCharts(breakupEl, breakupOptions);
-        breakupChart.render();
-    }
-
-    // 3. Monthly Earning Sparkline Chart
-    const earningEl = document.querySelector("#earning");
-    if (earningEl) {
-        earningEl.innerHTML = "";
-        const earningOptions = {
-            chart: {
-                id: "monthly-sparkline",
-                type: "area",
-                height: 60,
-                sparkline: { enabled: true },
-                group: 'sparklines',
-                fontFamily: "inherit",
-                foreColor: "#adb0bb",
-            },
-            series: [
-                {
-                    name: 'Doanh số tuần',
-                    color: "#1e40af",
-                    data: [25, 45, 30, 60, 48, 70, 62, 85],
-                },
-            ],
-            stroke: {
-                curve: "smooth",
-                width: 2,
-            },
-            fill: {
-                type: "gradient",
-                gradient: {
-                    shadeIntensity: 0,
-                    inverseColors: false,
-                    opacityFrom: 0.45,
-                    opacityTo: 0,
-                    stops: [20, 180],
-                },
-            },
-            markers: { size: 0 },
-            tooltip: {
-                theme: document.documentElement.classList.contains('dark') ? "dark" : "light",
-                x: { show: false },
-            },
-        };
-        const earningChart = new ApexCharts(earningEl, earningOptions);
-        earningChart.render();
-    }
+    window.__bakeryDashboardTrendChart = new ApexCharts(el, options);
+    window.__bakeryDashboardTrendChart.render();
 };
-
-// Auto-run when DOM is loaded or after Blazor navigation
-document.addEventListener("DOMContentLoaded", function () {
-    setTimeout(window.initBakeryDashboardCharts, 200);
-});
 
 window.__bakeryReportsFinChart = null;
 window.__bakeryReportsDonutChart = null;

@@ -20,179 +20,376 @@ public class DashboardService : IDashboardService
 
     public async Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken cancellationToken = default)
     {
-        var today = DateTime.Today;
+        var now = DateTime.Now;
+        var today = now.Date;
+        var tomorrow = today.AddDays(1);
+        var yesterday = today.AddDays(-1);
+        var sevenDaysAgo = today.AddDays(-6);
+        var monthStart = new DateTime(now.Year, now.Month, 1);
 
-        // 1. KPI Counts & Revenue
-        var todayRevenue = await _context.Orders
-            .Where(o => o.OrderDate.Date == today && o.PaymentStatus == PaymentStatus.Paid)
+        // 1. Operational Order Queue Counts (Real statuses used in BakerySystem)
+        var pendingOrdersCount = await _context.Orders
+            .AsNoTracking()
+            .CountAsync(o => o.Status == OrderStatus.Pending, cancellationToken);
+
+        var confirmedOrdersCount = await _context.Orders
+            .AsNoTracking()
+            .CountAsync(o => o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.InProgress, cancellationToken);
+
+        var deliveredOrdersCount = await _context.Orders
+            .AsNoTracking()
+            .CountAsync(o => o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipping, cancellationToken);
+
+        // 2. Actionable Orders Queue (Pending -> Confirmed -> Delivered)
+        var actionableOrdersRaw = await _context.Orders
+            .AsNoTracking()
+            .Include(o => o.Customer)
+            .Include(o => o.OrderDetails)
+                .ThenInclude(d => d.Product)
+            .Where(o => o.Status == OrderStatus.Pending
+                     || o.Status == OrderStatus.Confirmed
+                     || o.Status == OrderStatus.InProgress
+                     || o.Status == OrderStatus.Delivered
+                     || o.Status == OrderStatus.Shipping)
+            .OrderByDescending(o => o.OrderDate)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        var actionableOrders = actionableOrdersRaw
+            .OrderBy(o => o.Status switch
+            {
+                OrderStatus.Pending => 0,
+                OrderStatus.Confirmed or OrderStatus.InProgress => 1,
+                _ => 2
+            })
+            .ThenByDescending(o => o.OrderDate)
+            .Take(8)
+            .Select(o =>
+            {
+                var items = o.OrderDetails?.ToList() ?? [];
+                var summary = string.Join(", ", items
+                    .Where(d => d.Product != null)
+                    .Select(d => $"{d.Product!.ProductName} ×{d.Quantity}"));
+                return new DashboardOrderAlertDto
+                {
+                    OrderID = o.OrderID,
+                    OrderDate = o.OrderDate,
+                    CustomerName = !string.IsNullOrWhiteSpace(o.ReceiverName)
+                        ? o.ReceiverName
+                        : (!string.IsNullOrWhiteSpace(o.Customer?.FullName) ? o.Customer.FullName : "Khách lẻ"),
+                    ItemCount = items.Sum(d => d.Quantity),
+                    ItemsSummary = string.IsNullOrWhiteSpace(summary) ? $"{items.Sum(d => d.Quantity)} món" : summary,
+                    FinalAmount = o.FinalAmount,
+                    Status = o.Status,
+                    PaymentMethod = o.PaymentMethod,
+                    PaymentStatus = o.PaymentStatus,
+                    IsOnline = IsOnlineOrder(o.ShippingAddress)
+                };
+            })
+            .ToList();
+
+        // 3. Today, Yesterday, Month & Last 7 Days Revenue (Real Completed Orders)
+        var todayOrders = await _context.Orders
+            .AsNoTracking()
+            .Where(o => o.OrderDate >= today && o.OrderDate < tomorrow)
+            .Select(o => new { o.Status, o.FinalAmount, o.ShippingAddress })
+            .ToListAsync(cancellationToken);
+
+        var todayCompleted = todayOrders.Where(o => o.Status == OrderStatus.Completed).ToList();
+        var todayRevenue = todayCompleted.Sum(o => o.FinalAmount);
+        var todayPosCompleted = todayCompleted.Where(o => !IsOnlineOrder(o.ShippingAddress)).ToList();
+        var todayOnlineCompleted = todayCompleted.Where(o => IsOnlineOrder(o.ShippingAddress)).ToList();
+
+        var yesterdayRevenue = await _context.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed && o.OrderDate >= yesterday && o.OrderDate < today)
             .SumAsync(o => (decimal?)o.FinalAmount, cancellationToken) ?? 0m;
 
-        // Nếu database mới seed hôm nay chưa có thanh toán nhiều, lấy tổng doanh thu tất cả đơn hoàn tất
-        if (todayRevenue == 0m)
+        double? todayGrowth = null;
+        if (yesterdayRevenue > 0m)
         {
-            todayRevenue = await _context.Orders
-                .Where(o => o.PaymentStatus == PaymentStatus.Paid)
-                .SumAsync(o => (decimal?)o.FinalAmount, cancellationToken) ?? 0m;
+            todayGrowth = Math.Round((double)((todayRevenue - yesterdayRevenue) / yesterdayRevenue * 100m), 1);
+        }
+        else if (todayRevenue > 0m)
+        {
+            todayGrowth = 100.0;
         }
 
-        var todayOrdersCount = await _context.Orders
-            .Where(o => o.OrderDate.Date == today)
-            .CountAsync(cancellationToken);
+        var monthRevenue = await _context.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed && o.OrderDate >= monthStart && o.OrderDate < tomorrow)
+            .SumAsync(o => (decimal?)o.FinalAmount, cancellationToken) ?? 0m;
 
-        if (todayOrdersCount == 0)
-        {
-            todayOrdersCount = await _context.Orders.CountAsync(cancellationToken);
-        }
+        var last7Orders = await _context.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed && o.OrderDate >= sevenDaysAgo && o.OrderDate < tomorrow)
+            .Select(o => new { o.OrderDate, o.FinalAmount })
+            .ToListAsync(cancellationToken);
 
-        var bakingOrdersCount = await _context.Orders
-            .Where(o => o.Status == OrderStatus.InProgress)
-            .CountAsync(cancellationToken);
+        var last7DaysTrend = Enumerable.Range(0, 7)
+            .Select(offset =>
+            {
+                var d = sevenDaysAgo.AddDays(offset);
+                var matched = last7Orders.Where(o => o.OrderDate.Date == d).ToList();
+                return new DashboardDailyTrendDto
+                {
+                    Date = d,
+                    Label = d.ToString("dd/MM"),
+                    Revenue = matched.Sum(o => o.FinalAmount),
+                    OrderCount = matched.Count
+                };
+            })
+            .ToList();
 
-        var shippingOrdersCount = await _context.Orders
-            .Where(o => o.Status == OrderStatus.Shipping)
-            .CountAsync(cancellationToken);
+        var sixMonthsStart = new DateTime(now.Year, now.Month, 1).AddMonths(-5);
+        var last6MonthOrders = await _context.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed && o.OrderDate >= sixMonthsStart && o.OrderDate < tomorrow)
+            .Select(o => new { o.OrderDate, o.FinalAmount })
+            .ToListAsync(cancellationToken);
 
-        var totalProductsCount = await _context.Products
+        var last6MonthsTrend = Enumerable.Range(0, 6)
+            .Select(offset =>
+            {
+                var m = sixMonthsStart.AddMonths(offset);
+                var matched = last6MonthOrders
+                    .Where(o => o.OrderDate.Year == m.Year && o.OrderDate.Month == m.Month)
+                    .ToList();
+                return new DashboardDailyTrendDto
+                {
+                    Date = m,
+                    Label = $"T{m.Month}/{m.Year % 100:D2}",
+                    Revenue = matched.Sum(o => o.FinalAmount),
+                    OrderCount = matched.Count
+                };
+            })
+            .ToList();
+
+        // 4. Inventory & Catalog Health
+        var activeProducts = await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
             .Where(p => p.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var activeCategoriesCount = await _context.Categories
+            .AsNoTracking()
             .CountAsync(cancellationToken);
 
-        var totalCustomersCount = await _context.Customers.CountAsync(cancellationToken);
+        var lowStockAlerts = activeProducts
+            .Where(p => p.Quantity <= 10)
+            .OrderBy(p => p.Quantity)
+            .ThenBy(p => p.ProductName)
+            .Take(8)
+            .Select(p => new DashboardLowStockDto
+            {
+                ProductID = p.ProductID,
+                ProductName = p.ProductName,
+                CategoryName = p.Category?.CategoryName ?? "Khác",
+                Quantity = p.Quantity,
+                Price = p.Price
+            })
+            .ToList();
 
-        // 2. Top Selling Products (Queried directly from OrderDetails & Products)
+        var pendingImportsCount = await _context.ImportReceipts
+            .AsNoTracking()
+            .CountAsync(i => i.Status == ImportReceiptStatus.Pending, cancellationToken);
+
+        // 5. Customers & Active Promotions
+        var totalCustomersCount = await _context.Customers
+            .AsNoTracking()
+            .CountAsync(cancellationToken);
+
+        var activeCustomersThisMonth = await _context.Orders
+            .AsNoTracking()
+            .Where(o => o.OrderDate >= monthStart && o.Status != OrderStatus.Cancelled)
+            .Select(o => o.CustomerID)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
+        var activePromotionsRaw = await _context.Promotions
+            .AsNoTracking()
+            .Where(p => p.Status == "Active" && p.StartDate <= now && p.EndDate >= now)
+            .OrderBy(p => p.EndDate)
+            .Take(5)
+            .ToListAsync(cancellationToken);
+
+        var activePromotions = activePromotionsRaw
+            .Select(p => new DashboardPromotionDto
+            {
+                PromotionID = p.PromotionID,
+                PromotionCode = p.PromotionCode,
+                PromotionName = p.PromotionName,
+                PromotionType = p.PromotionType,
+                EndDate = p.EndDate,
+                DaysRemaining = Math.Max(0, (int)Math.Ceiling((p.EndDate.Date - today).TotalDays))
+            })
+            .ToList();
+
+        // 6. Recent Import Receipts
+        var recentImportsRaw = await _context.ImportReceipts
+            .AsNoTracking()
+            .Include(i => i.Supplier)
+            .OrderByDescending(i => i.ReceiptDate)
+            .Take(4)
+            .ToListAsync(cancellationToken);
+
+        var recentImports = recentImportsRaw
+            .Select(i => new DashboardImportDto
+            {
+                ReceiptID = i.ReceiptID,
+                ReceiptDate = i.ReceiptDate,
+                SupplierName = i.Supplier?.SupplierName ?? $"NCC #{i.SupplierID}",
+                TotalAmount = i.TotalAmount,
+                Status = i.Status
+            })
+            .ToList();
+
+        // 7. Top Selling Products (Completed orders only — 100% Real)
         var topProductGroups = await _context.OrderDetails
-            .Include(od => od.Product)
-            .ThenInclude(p => p.Category)
-            .GroupBy(od => new { od.ProductID, od.Product.ProductName, od.Product.Category.CategoryName })
+            .AsNoTracking()
+            .Where(od => od.Order.Status == OrderStatus.Completed)
+            .GroupBy(od => new
+            {
+                od.ProductID,
+                od.Product.ProductName,
+                CategoryName = od.Product.Category.CategoryName,
+                CurrentStock = od.Product.Quantity
+            })
             .Select(g => new
             {
                 g.Key.ProductID,
                 g.Key.ProductName,
                 g.Key.CategoryName,
+                g.Key.CurrentStock,
                 QuantitySold = g.Sum(x => x.Quantity),
                 TotalRevenue = g.Sum(x => x.SubTotal)
             })
             .OrderByDescending(x => x.TotalRevenue)
-            .Take(4)
+            .ThenByDescending(x => x.QuantitySold)
+            .Take(5)
             .ToListAsync(cancellationToken);
 
-        var topSellingProducts = new List<TopSellingProductDto>();
-        int rank = 1;
-        var chefNames = new[] { "Nguyễn Văn Bách (Bếp trưởng)", "Lê Thị Mai (Bếp phó)", "Trần Tuấn Kiệt (Thợ bánh)", "Phạm Hồng Nhung (Thợ bánh)" };
-        var avatarUrls = new[] { "/assets/images/profile/user-2.jpg", "/assets/images/profile/user-3.jpg", "/assets/images/profile/user-4.jpg", "/assets/images/profile/user-5.jpg" };
-
-        foreach (var p in topProductGroups)
-        {
-            topSellingProducts.Add(new TopSellingProductDto
-            {
-                Rank = rank,
-                ProductID = p.ProductID,
-                ProductName = p.ProductName,
-                CategoryName = p.CategoryName,
-                ChefName = chefNames[(rank - 1) % chefNames.Length],
-                AvatarUrl = avatarUrls[(rank - 1) % avatarUrls.Length],
-                QuantitySold = p.QuantitySold,
-                TotalRevenue = p.TotalRevenue,
-                LevelBadge = rank == 1 ? "Cực chạy (Top 1)" : (rank == 2 ? "Bán rất tốt" : "Ổn định")
-            });
-            rank++;
-        }
-
-        // Nếu bảng OrderDetail ít dữ liệu, fallback hiển thị các sản phẩm trong Menu từ Product
-        if (topSellingProducts.Count < 4)
-        {
-            var fallbackProducts = await _context.Products
-                .Include(p => p.Category)
-                .OrderByDescending(p => p.Price)
-                .Take(4)
-                .ToListAsync(cancellationToken);
-
-            topSellingProducts = fallbackProducts.Select((p, idx) => new TopSellingProductDto
+        var topSellingProducts = topProductGroups
+            .Select((p, idx) => new TopSellingProductDto
             {
                 Rank = idx + 1,
                 ProductID = p.ProductID,
                 ProductName = p.ProductName,
-                CategoryName = p.Category.CategoryName,
-                ChefName = chefNames[idx % chefNames.Length],
-                AvatarUrl = avatarUrls[idx % avatarUrls.Length],
-                QuantitySold = 10 - idx * 2,
-                TotalRevenue = p.Price * (10 - idx * 2),
-                LevelBadge = idx == 0 ? "Cực chạy (Top 1)" : (idx == 1 ? "Bán rất tốt" : "Ổn định")
-            }).ToList();
-        }
+                CategoryName = p.CategoryName,
+                CurrentStock = p.CurrentStock,
+                QuantitySold = p.QuantitySold,
+                TotalRevenue = p.TotalRevenue,
+                LevelBadge = idx == 0 ? "Top 1 bán chạy" : (idx <= 2 ? "Chủ lực" : "Ổn định")
+            })
+            .ToList();
 
-        // 3. Recent Real-time Activities from Database
-        var recentOrders = await _context.Orders
+        // 8. Real-time System Timeline (Merged latest Orders & Import Receipts)
+        var latestOrders = await _context.Orders
+            .AsNoTracking()
             .Include(o => o.Customer)
             .OrderByDescending(o => o.OrderDate)
             .Take(5)
             .ToListAsync(cancellationToken);
 
-        var recentActivities = new List<RecentActivityDto>();
-        foreach (var order in recentOrders)
+        var activities = new List<RecentActivityDto>();
+        foreach (var order in latestOrders)
         {
-            string color = order.Status switch
+            var color = order.Status switch
             {
                 OrderStatus.Completed => "success",
-                OrderStatus.Shipping => "primary",
+                OrderStatus.Delivered or OrderStatus.Shipping => "primary",
                 OrderStatus.Confirmed => "secondary",
-                OrderStatus.InProgress => "warning",
+                OrderStatus.Cancelled => "error",
                 _ => "warning"
             };
 
-            string title = order.Status switch
+            var title = order.Status switch
             {
-                OrderStatus.Completed => $"Hoàn tất giao đơn #{order.OrderID}",
-                OrderStatus.Shipping => $"Đang giao đơn #{order.OrderID} cho khách",
-                OrderStatus.Confirmed => $"Đã duyệt đơn #{order.OrderID}",
-                OrderStatus.InProgress => $"Nhân viên đang chuẩn bị đơn #{order.OrderID}",
-                _ => $"Đơn đặt bánh mới #{order.OrderID}"
+                OrderStatus.Completed => $"Hoàn tất đơn #HD-{order.OrderID:D4}",
+                OrderStatus.Delivered or OrderStatus.Shipping => $"Đang giao đơn #HD-{order.OrderID:D4}",
+                OrderStatus.Confirmed => $"Đã duyệt đơn #HD-{order.OrderID:D4}",
+                OrderStatus.Cancelled => $"Đã hủy đơn #HD-{order.OrderID:D4}",
+                _ => $"Đơn mới chờ duyệt #HD-{order.OrderID:D4}"
             };
 
-            recentActivities.Add(new RecentActivityDto
+            var cust = !string.IsNullOrWhiteSpace(order.ReceiverName)
+                ? order.ReceiverName
+                : (!string.IsNullOrWhiteSpace(order.Customer?.FullName) ? order.Customer.FullName : "Khách lẻ");
+
+            activities.Add(new RecentActivityDto
             {
-                TimeText = order.OrderDate.ToString("hh:mm tt"),
+                Timestamp = order.OrderDate,
+                TimeText = FormatRelativeTime(order.OrderDate, today),
                 Title = title,
-                Detail = $"{order.ReceiverName ?? order.Customer?.FullName} - {order.FinalAmount:N0}đ ({order.PaymentMethod})",
-                ColorType = color
+                Detail = $"{cust} · {order.FinalAmount:N0} đ ({order.PaymentMethod})",
+                ColorType = color,
+                LinkUrl = $"/orders?order={order.OrderID}"
             });
         }
 
-        // 4. Category Breakup (Bánh kem, Bánh ngọt, Bánh mì)
-        var categoryRevenues = await _context.Categories
-            .Select(c => new
-            {
-                c.CategoryName,
-                Revenue = c.Products.SelectMany(p => p.OrderDetails).Sum(od => (decimal?)od.SubTotal) ?? 0m
-            })
-            .ToListAsync(cancellationToken);
-
-        decimal totalCatRevenue = categoryRevenues.Sum(x => x.Revenue);
-        if (totalCatRevenue == 0) totalCatRevenue = 1000000m; // Tránh chia cho 0
-
-        var colors = new[] { "#5d87ff", "#49beff", "#13deb9" };
-        var categoryBreakups = categoryRevenues.Select((c, i) => new CategoryBreakupDto
+        foreach (var imp in recentImports.Take(2))
         {
-            CategoryName = c.CategoryName,
-            Revenue = c.Revenue,
-            Percentage = c.Revenue > 0 ? (int)Math.Round((c.Revenue / totalCatRevenue) * 100) : (i == 0 ? 45 : (i == 1 ? 35 : 20)),
-            ColorHex = colors[i % colors.Length]
-        }).ToList();
+            activities.Add(new RecentActivityDto
+            {
+                Timestamp = imp.ReceiptDate,
+                TimeText = FormatRelativeTime(imp.ReceiptDate, today),
+                Title = $"Phiếu nhập kho #PN-{imp.ReceiptID:D4}",
+                Detail = $"{imp.SupplierName} · {imp.TotalAmount:N0} đ",
+                ColorType = imp.Status == ImportReceiptStatus.Completed ? "secondary" : "warning",
+                LinkUrl = "/import-receipt-management"
+            });
+        }
+
+        var recentActivities = activities
+            .OrderByDescending(a => a.Timestamp)
+            .Take(6)
+            .ToList();
 
         return new DashboardStatsDto
         {
+            PendingOrdersCount = pendingOrdersCount,
+            ConfirmedOrdersCount = confirmedOrdersCount,
+            DeliveredOrdersCount = deliveredOrdersCount,
             TodayRevenue = todayRevenue,
-            TodayRevenueGrowthPercent = 15.2,
-            TodayOrdersCount = todayOrdersCount,
-            BakingOrdersCount = bakingOrdersCount,
-            ShippingOrdersCount = shippingOrdersCount,
-            TotalProductsCount = totalProductsCount,
-            BestSellerProductsCount = topSellingProducts.Count,
+            YesterdayRevenue = yesterdayRevenue,
+            TodayRevenueGrowthPercent = todayGrowth,
+            TodayOrdersCount = todayOrders.Count,
+            TodayCompletedOrdersCount = todayCompleted.Count,
+            TodayPosRevenue = todayPosCompleted.Sum(o => o.FinalAmount),
+            TodayOnlineRevenue = todayOnlineCompleted.Sum(o => o.FinalAmount),
+            TodayPosOrdersCount = todayPosCompleted.Count,
+            TodayOnlineOrdersCount = todayOnlineCompleted.Count,
+            MonthRevenue = monthRevenue,
+            Last7DaysRevenue = last7DaysTrend.Sum(x => x.Revenue),
+            Last6MonthsRevenue = last6MonthsTrend.Sum(x => x.Revenue),
+            TotalProductsCount = activeProducts.Count,
+            ActiveCategoriesCount = activeCategoriesCount,
+            TotalStockUnits = activeProducts.Sum(p => p.Quantity),
+            OutOfStockProductsCount = activeProducts.Count(p => p.Quantity <= 0),
+            LowStockProductsCount = activeProducts.Count(p => p.Quantity > 0 && p.Quantity <= 10),
+            PendingImportReceiptsCount = pendingImportsCount,
             TotalCustomersCount = totalCustomersCount,
-            NewCustomersThisMonthCount = Math.Max(1, totalCustomersCount),
+            ActiveCustomersThisMonthCount = activeCustomersThisMonth,
+            ActivePromotionsCount = activePromotions.Count,
+            ActionableOrders = actionableOrders,
+            LowStockAlerts = lowStockAlerts,
+            Last7DaysTrend = last7DaysTrend,
+            Last6MonthsTrend = last6MonthsTrend,
+            ActivePromotions = activePromotions,
+            RecentImports = recentImports,
             TopSellingProducts = topSellingProducts,
-            RecentActivities = recentActivities,
-            CategoryBreakups = categoryBreakups,
-            TotalCategoryRevenue = totalCatRevenue
+            RecentActivities = recentActivities
         };
     }
+
+    private static bool IsOnlineOrder(string? shippingAddress) =>
+        !string.IsNullOrWhiteSpace(shippingAddress) &&
+        !shippingAddress.Contains("Nhận tại quầy", StringComparison.OrdinalIgnoreCase) &&
+        !shippingAddress.Contains("Mua trực tiếp tại", StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatRelativeTime(DateTime timestamp, DateTime today) =>
+        timestamp.Date == today
+            ? timestamp.ToString("HH:mm")
+            : timestamp.ToString("dd/MM HH:mm");
 }
