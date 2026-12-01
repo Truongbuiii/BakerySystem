@@ -11,13 +11,20 @@
 
 <div class="bakery-page-header">
     <div>
-        <h2 class="text-2xl font-bold">Quản lý phiếu nhập kho</h2>
-        <p class="text-bodytext">Tra cứu, xem chi tiết, xác nhận nhập kho và hủy phiếu.</p>
+        <h2 class="text-2xl font-bold">@(isAdmin ? "Quản lý phiếu nhập kho" : "Theo dõi phiếu nhập kho")</h2>
+        <p class="text-bodytext">
+            @(isAdmin
+                ? "Tra cứu, xem chi tiết, xác nhận nhập kho và hủy phiếu."
+                : "Tra cứu, theo dõi trạng thái duyệt và xem chi tiết các phiếu nhập kho.")
+        </p>
     </div>
     <div class="bakery-page-actions">
         <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="LoadAsync">Làm mới</button>
-        <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportAsync">Xuất Excel</button>
-        <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintAsync">In / Xuất PDF</button>
+        @if (isAdmin)
+        {
+            <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportAsync">Xuất Excel</button>
+            <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintAsync">In / Xuất PDF</button>
+        }
         <a class="bakery-btn bakery-btn-primary bakery-btn-sm" href="/import-receipts">+ Lập phiếu nhập</a>
     </div>
 </div>
@@ -133,7 +140,10 @@
                 </span>
             </div>
             <div class="flex items-center gap-3">
-                <a href="/suppliers" class="font-semibold text-slate-600 hover:text-primary">← Quay lại Nhà cung cấp</a>
+                @if (isAdmin)
+                {
+                    <a href="/suppliers" class="font-semibold text-slate-600 hover:text-primary">← Quay lại Nhà cung cấp</a>
+                }
                 <button type="button" class="font-semibold text-rose-600 hover:underline" @onclick="ClearSupplierFilter">
                     × Bỏ lọc nhà cung cấp
                 </button>
@@ -267,7 +277,14 @@
                     {
                         <div class="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 rounded-lg border border-amber-200 dark:border-amber-800 flex-1">
                             <iconify-icon icon="solar:info-circle-linear" class="mr-1"></iconify-icon>
-                            Phiếu đang ở trạng thái <strong>Chờ duyệt nhập</strong> (tồn kho chưa cộng). Sau khi kiểm đếm thực tế, hãy bấm <strong>"Duyệt &amp; Nhập kho"</strong>.
+                            @if (isAdmin)
+                            {
+                                <span>Phiếu đang ở trạng thái <strong>Chờ duyệt nhập</strong> (tồn kho chưa cộng). Sau khi kiểm đếm thực tế, hãy bấm <strong>"Duyệt &amp; Nhập kho"</strong>.</span>
+                            }
+                            else
+                            {
+                                <span>Phiếu đang ở trạng thái <strong>Chờ duyệt nhập</strong> (tồn kho chưa cộng). Tồn kho sẽ được cập nhật sau khi Quản trị viên kiểm tra và duyệt phiếu.</span>
+                            }
                         </div>
                         @if (isAdmin)
                         {
@@ -692,7 +709,15 @@
         }
     }
 
-    private async Task ExportAsync() => await JS.InvokeVoidAsync("bakeryExcel.exportToExcel", "import-receipts-export-table", $"Danh_Sach_Phieu_Nhap_Bakery_{DateTime.Now:yyyyMMdd_HHmmss}");
+    private async Task ExportAsync()
+    {
+        if (!isAdmin) return;
+        await JS.InvokeVoidAsync("bakeryExcel.exportToExcel", "import-receipts-export-table", $"Danh_Sach_Phieu_Nhap_Bakery_{DateTime.Now:yyyyMMdd_HHmmss}");
+    }
 
-    private async Task PrintAsync() => await JS.InvokeVoidAsync("bakeryPdf.printReportToPdf", "Danh_Sach_Phieu_Nhap_BakerySystem", "print-import-receipt-management");
+    private async Task PrintAsync()
+    {
+        if (!isAdmin) return;
+        await JS.InvokeVoidAsync("bakeryPdf.printReportToPdf", "Danh_Sach_Phieu_Nhap_BakerySystem", "print-import-receipt-management");
+    }
 }

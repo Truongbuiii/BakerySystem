@@ -47,14 +47,17 @@
                 <iconify-icon icon="solar:restart-linear" class="text-base"></iconify-icon>
                 <span>Làm mới</span>
             </button>
-            <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportToExcel" title="Xuất danh sách khách hàng ra Excel">
-                <iconify-icon icon="solar:file-download-linear" class="text-base text-emerald-600"></iconify-icon>
-                <span>Xuất Excel</span>
-            </button>
-            <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintToPdf" title="In báo cáo danh sách khách hàng">
-                <iconify-icon icon="solar:printer-linear" class="text-base"></iconify-icon>
-                <span>In / Xuất PDF</span>
-            </button>
+            @if (isAdmin)
+            {
+                <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportToExcel" title="Xuất danh sách khách hàng ra Excel">
+                    <iconify-icon icon="solar:file-download-linear" class="text-base text-emerald-600"></iconify-icon>
+                    <span>Xuất Excel</span>
+                </button>
+                <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintToPdf" title="In báo cáo danh sách khách hàng">
+                    <iconify-icon icon="solar:printer-linear" class="text-base"></iconify-icon>
+                    <span>In / Xuất PDF</span>
+                </button>
+            }
             <button class="bakery-btn bakery-btn-primary bakery-btn-sm shadow-sm" @onclick="OpenCreateForm">
                 <iconify-icon icon="solar:user-plus-bold" class="text-base"></iconify-icon>
                 <span>Thêm khách hàng</span>
@@ -796,11 +799,17 @@
         selectedStatusFilter = "all";
     }
 
-    private async Task ExportToExcel() =>
+    private async Task ExportToExcel()
+    {
+        if (!isAdmin) return;
         await JS.InvokeVoidAsync("bakeryExcel.exportToExcel", "customers-export-table", $"Danh_Sach_Khach_Hang_{DateTime.Now:yyyyMMdd_HHmmss}");
+    }
 
-    private async Task PrintToPdf() =>
+    private async Task PrintToPdf()
+    {
+        if (!isAdmin) return;
         await JS.InvokeVoidAsync("bakeryPdf.printReportToPdf", "Danh_Sach_Khach_Hang_BakerySystem", "print-customers");
+    }
 
     private static string GetOrderStatusText(string status) => status switch
     {

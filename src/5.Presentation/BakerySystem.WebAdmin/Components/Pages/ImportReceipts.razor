@@ -12,12 +12,16 @@
 <div class="bakery-page-header">
     <div>
         <h2 class="text-2xl font-bold">Lập phiếu nhập kho</h2>
-        <p class="text-bodytext">Tạo phiếu nhập mới, tự động đối chiếu giá vốn và cập nhật tồn kho.</p>
+        <p class="text-bodytext">
+            @(isAdmin
+                ? "Tạo phiếu nhập mới, tự động đối chiếu giá vốn và cập nhật tồn kho."
+                : "Lập phiếu nhập khi hàng về để gửi Quản trị viên kiểm tra và duyệt nhập kho.")
+        </p>
     </div>
     <div class="bakery-page-actions">
         <a class="bakery-btn bakery-btn-outline bakery-btn-sm" href="/import-receipt-management">
             <iconify-icon icon="solar:clipboard-list-linear" class="text-base"></iconify-icon>
-            <span>Quản lý phiếu đã nhập</span>
+            <span>@(isAdmin ? "Quản lý phiếu đã nhập" : "Theo dõi phiếu nhập")</span>
         </a>
     </div>
 </div>
@@ -724,7 +728,9 @@
             savedStatus = targetStatus;
             saved = true;
             message = targetStatus == ImportReceiptStatus.Pending
-                ? $"Đã lưu phiếu chờ duyệt PN-{lastCreatedReceiptId:D6}. Tồn kho chưa thay đổi cho đến khi bạn duyệt phiếu."
+                ? (isAdmin
+                    ? $"Đã lưu phiếu chờ duyệt PN-{lastCreatedReceiptId:D6}. Tồn kho chưa thay đổi cho đến khi bạn duyệt phiếu."
+                    : $"Đã gửi phiếu chờ duyệt PN-{lastCreatedReceiptId:D6}. Tồn kho sẽ được cập nhật sau khi Quản trị viên duyệt phiếu.")
                 : $"Đã duyệt nhập kho PN-{lastCreatedReceiptId:D6} và cộng tồn kho thành công.";
 
             supplierId = 0;

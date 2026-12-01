@@ -22,8 +22,16 @@
                 <span>/</span>
                 <span class="text-slate-800 dark:text-slate-200 font-semibold">Menu & Bánh ngọt</span>
             </div>
-            <h2 class="text-xl sm:text-2xl font-bold text-dark dark:text-white mb-1">Quản Lý Menu Bánh & Sản Phẩm</h2>
-            <p class="text-xs sm:text-sm text-bodytext mb-0">Quản lý loại sản phẩm, thêm món mới, cập nhật giá bán và giám sát số lượng tồn kho tại cửa hàng.</p>
+            <AuthorizeView Roles="Admin">
+                <Authorized>
+                    <h2 class="text-xl sm:text-2xl font-bold text-dark dark:text-white mb-1">Quản Lý Menu Bánh &amp; Sản Phẩm</h2>
+                    <p class="text-xs sm:text-sm text-bodytext mb-0">Quản lý loại sản phẩm, thêm món mới, cập nhật giá bán và giám sát số lượng tồn kho tại cửa hàng.</p>
+                </Authorized>
+                <NotAuthorized>
+                    <h2 class="text-xl sm:text-2xl font-bold text-dark dark:text-white mb-1">Tra Cứu Menu &amp; Bảng Giá</h2>
+                    <p class="text-xs sm:text-sm text-bodytext mb-0">Tra cứu danh sách bánh, giá bán niêm yết và tình trạng tồn kho hiện tại để phục vụ khách hàng.</p>
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
 
         <div class="bakery-page-actions">
