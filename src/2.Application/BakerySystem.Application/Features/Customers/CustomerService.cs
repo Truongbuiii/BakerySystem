@@ -66,9 +66,6 @@ public sealed class CustomerInputModel
     public string FullName { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string? Address { get; set; }
-    public bool CreateAccount { get; set; }
-    public string? Username { get; set; }
-    public string? Password { get; set; }
     public string AccountStatus { get; set; } = "Active";
 }
 
@@ -214,29 +211,6 @@ public sealed class CustomerService(IBakeryDbContext db)
             customer.Phone = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim();
             customer.Address = string.IsNullOrWhiteSpace(input.Address) ? null : input.Address.Trim();
 
-            // Nếu người dùng chọn tạo tài khoản App
-            if (input.CreateAccount && !string.IsNullOrWhiteSpace(input.Username))
-            {
-                var userClean = input.Username.Trim();
-                var userExists = await db.Accounts.AnyAsync(a => a.Username == userClean, ct);
-                if (userExists)
-                    throw new InvalidOperationException($"Tên đăng nhập '{userClean}' đã tồn tại.");
-
-                var rawPassword = string.IsNullOrWhiteSpace(input.Password) ? "123456" : input.Password;
-                if (rawPassword.Length < 6)
-                    throw new InvalidOperationException("Mật khẩu tài khoản khách hàng phải có ít nhất 6 ký tự.");
-
-                var account = new Account
-                {
-                    Username = userClean,
-                    Password = BCrypt.Net.BCrypt.HashPassword(rawPassword),
-                    Role = "Customer",
-                    Status = input.AccountStatus
-                };
-
-                customer.Account = account;
-            }
-
             db.Customers.Add(customer);
         }
         else
@@ -261,36 +235,9 @@ public sealed class CustomerService(IBakeryDbContext db)
             customer.Phone = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim();
             customer.Address = string.IsNullOrWhiteSpace(input.Address) ? null : input.Address.Trim();
 
-            if (customer.Account != null)
+            if (customer.Account != null && input.AccountStatus is "Active" or "Inactive")
             {
                 customer.Account.Status = input.AccountStatus;
-                if (!string.IsNullOrWhiteSpace(input.Password))
-                {
-                    if (input.Password.Length < 6)
-                        throw new InvalidOperationException("Mật khẩu mới phải có ít nhất 6 ký tự.");
-                    customer.Account.Password = BCrypt.Net.BCrypt.HashPassword(input.Password);
-                }
-            }
-            else if (input.CreateAccount && !string.IsNullOrWhiteSpace(input.Username))
-            {
-                var userClean = input.Username.Trim();
-                var userExists = await db.Accounts.AnyAsync(a => a.Username == userClean, ct);
-                if (userExists)
-                    throw new InvalidOperationException($"Tên đăng nhập '{userClean}' đã tồn tại.");
-
-                var rawPassword = string.IsNullOrWhiteSpace(input.Password) ? "123456" : input.Password;
-                if (rawPassword.Length < 6)
-                    throw new InvalidOperationException("Mật khẩu tài khoản khách hàng phải có ít nhất 6 ký tự.");
-
-                var account = new Account
-                {
-                    Username = userClean,
-                    Password = BCrypt.Net.BCrypt.HashPassword(rawPassword),
-                    Role = "Customer",
-                    Status = input.AccountStatus
-                };
-
-                customer.Account = account;
             }
         }
 

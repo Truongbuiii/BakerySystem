@@ -296,11 +296,8 @@
         if (!string.IsNullOrWhiteSpace(username))
         {
             using var scope = ScopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<IBakeryDbContext>();
-            var emp = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
-                db.Employees.Include(e => e.Account),
-                e => e.Account.Username == username);
-            currentEmployeeId = emp?.EmployeeID;
+            var orderService = scope.ServiceProvider.GetRequiredService<OrderService>();
+            currentEmployeeId = await orderService.GetEmployeeIdByUsernameAsync(username);
         }
 
         NotifService.OnOrderChanged += HandleOrderNotification;
@@ -344,16 +341,8 @@
         try
         {
             using var scope = ScopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<IBakeryDbContext>();
-
-            var list = await db.Orders
-                .Include(o => o.Customer)
-                .Include(o => o.OrderDetails)
-                    .ThenInclude(d => d.Product)
-                        .ThenInclude(p => p.Category)
-                .Where(o => o.Status == OrderStatus.Pending)
-                .OrderBy(o => o.OrderDate) // Thứ tự FIFO: Đơn đặt sớm nhất ở đầu
-                .ToListAsync();
+            var orderService = scope.ServiceProvider.GetRequiredService<OrderService>();
+            var list = await orderService.GetPendingOrdersFifoAsync();
 
             pendingOrders = list;
 
@@ -455,12 +444,8 @@
         {
             using var scope = ScopeFactory.CreateScope();
             var orderService = scope.ServiceProvider.GetRequiredService<OrderService>();
-            var db = scope.ServiceProvider.GetRequiredService<IBakeryDbContext>();
 
-            var freshOrder = await db.Orders
-                .Include(o => o.OrderDetails)
-                    .ThenInclude(d => d.Product)
-                .FirstOrDefaultAsync(o => o.OrderID == order.OrderID);
+            var freshOrder = await orderService.GetOrderWithDetailsAsync(order.OrderID);
 
             if (freshOrder == null)
             {

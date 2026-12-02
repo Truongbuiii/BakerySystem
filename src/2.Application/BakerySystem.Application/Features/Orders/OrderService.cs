@@ -36,6 +36,35 @@ public sealed class OrderService(IBakeryDbContext db)
             .Take(count)
             .ToListAsync(ct);
 
+    public async Task<int?> GetEmployeeIdByUsernameAsync(string username, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+            return null;
+
+        var emp = await db.Employees
+            .AsNoTracking()
+            .Include(e => e.Account)
+            .FirstOrDefaultAsync(e => e.Account.Username == username, ct);
+        return emp?.EmployeeID;
+    }
+
+    public Task<List<Order>> GetPendingOrdersFifoAsync(CancellationToken ct = default) =>
+        db.Orders
+            .AsNoTracking()
+            .Include(o => o.Customer)
+            .Include(o => o.OrderDetails)
+                .ThenInclude(d => d.Product)
+                    .ThenInclude(p => p.Category)
+            .Where(o => o.Status == OrderStatus.Pending)
+            .OrderBy(o => o.OrderDate)
+            .ToListAsync(ct);
+
+    public Task<Order?> GetOrderWithDetailsAsync(int orderId, CancellationToken ct = default) =>
+        db.Orders
+            .Include(o => o.OrderDetails)
+                .ThenInclude(d => d.Product)
+            .FirstOrDefaultAsync(o => o.OrderID == orderId, ct);
+
     public async Task<bool> ChangeStatusAsync(Order order, string newStatus, string? actorRole = null, int? actorEmployeeId = null, CancellationToken ct = default)
     {
         if (order.Status is OrderStatus.Cancelled or OrderStatus.Completed)

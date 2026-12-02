@@ -4,7 +4,6 @@
 @implements IDisposable
 @inject BakerySystem.Application.Features.Orders.OrderService OrderService
 @inject BakerySystem.Application.Features.Orders.OrderNotificationService NotifService
-@inject BakerySystem.Application.Common.Interfaces.IBakeryDbContext DbContext
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthStateProvider
@@ -1006,10 +1005,7 @@
         var username = authState.User.Identity?.Name;
         if (!string.IsNullOrWhiteSpace(username))
         {
-            var emp = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
-                DbContext.Employees.Include(e => e.Account),
-                e => e.Account.Username == username);
-            currentEmployeeId = emp?.EmployeeID;
+            currentEmployeeId = await OrderService.GetEmployeeIdByUsernameAsync(username);
         }
 
         await LoadOrdersAsync();

@@ -312,15 +312,37 @@ public class AuthService : IAuthService
         _context.Accounts.Add(account);
         await _context.SaveChangesAsync();
 
-        var customer = new Customer
-        {
-            AccountID = account.AccountID,
-            FullName = cleanFullName,
-            Phone = cleanPhone,
-            Address = cleanAddress
-        };
+        // Nếu SĐT này đã có hồ sơ mua tại quầy POS (chưa liên kết tài khoản Online), tự động liên kết lại để giữ lịch sử đơn
+        Customer? existingPosCustomer = !string.IsNullOrWhiteSpace(cleanPhone)
+            ? await _context.Customers
+                .OrderBy(c => c.CustomerID)
+                .FirstOrDefaultAsync(c => c.Phone == cleanPhone && c.AccountID == null)
+            : null;
 
-        _context.Customers.Add(customer);
+        Customer customer;
+        if (existingPosCustomer is not null)
+        {
+            existingPosCustomer.AccountID = account.AccountID;
+            existingPosCustomer.FullName = cleanFullName;
+            if (cleanAddress is not null)
+            {
+                existingPosCustomer.Address = cleanAddress;
+            }
+            customer = existingPosCustomer;
+        }
+        else
+        {
+            customer = new Customer
+            {
+                AccountID = account.AccountID,
+                FullName = cleanFullName,
+                Phone = cleanPhone,
+                Address = cleanAddress
+            };
+
+            _context.Customers.Add(customer);
+        }
+
         await _context.SaveChangesAsync();
 
         return new CustomerAuthResult
