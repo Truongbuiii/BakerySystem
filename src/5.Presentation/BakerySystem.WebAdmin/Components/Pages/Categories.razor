@@ -32,7 +32,6 @@
                 <iconify-icon icon="solar:add-circle-linear" class="text-base"></iconify-icon>
                 <span>Thêm loại mới</span>
             </button>
-            <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportCategoriesToExcel">Xuất Excel</button>
             <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true">Nhập Excel</button>
             <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintCategoriesToPdf">In / Xuất PDF</button>
         </div>
@@ -194,7 +193,18 @@
                     <span>Định dạng: Tên loại sản phẩm</span>
                     <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="DownloadCategoryTemplate">Tải file mẫu</button>
                 </div>
-                <InputFile OnChange="HandleCategoryImport" accept=".csv,.txt" class="bakery-input w-full" />
+                <label class="bakery-excel-dropzone">
+                    <InputFile OnChange="HandleCategoryImport" accept=".xlsx,.csv,.txt" class="bakery-excel-file-input" />
+                    <span class="bakery-excel-dropzone-icon">
+                        <iconify-icon icon="solar:cloud-upload-bold"></iconify-icon>
+                    </span>
+                    <span class="bakery-excel-dropzone-title">Chọn file Excel loại sản phẩm</span>
+                    <span class="bakery-excel-dropzone-sub">Hỗ trợ định dạng .xlsx, .csv (tối đa 5MB)</span>
+                    <span class="bakery-excel-dropzone-btn">
+                        <iconify-icon icon="solar:folder-open-linear"></iconify-icon>
+                        <span>Chọn tệp từ máy tính</span>
+                    </span>
+                </label>
                 @if (!string.IsNullOrWhiteSpace(importMessage))
                 {
                     <p class="mt-3 text-sm @(importSucceeded ? "text-emerald-600" : "text-rose-600")">@importMessage</p>
@@ -591,16 +601,14 @@
 
         try
         {
-            using var stream = args.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
-            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            var rows = await ExcelSheetReader.ReadRowsAsync(args.File, maxAllowedSize: 5 * 1024 * 1024);
             var imported = 0;
             var lineNumber = 0;
-            string? line;
-            while ((line = await reader.ReadLineAsync()) is not null)
+            foreach (var row in rows)
             {
                 lineNumber++;
-                var name = line.Trim();
-                if (lineNumber == 1 && name.Contains("Tên loại sản phẩm", StringComparison.OrdinalIgnoreCase))
+                var name = row.Length > 0 ? row[0].Trim() : string.Empty;
+                if (lineNumber == 1 && (name.Contains("Tên loại sản phẩm", StringComparison.OrdinalIgnoreCase) || name.Contains("Category", StringComparison.OrdinalIgnoreCase)))
                     continue;
                 if (name.Length == 0)
                     continue;
@@ -609,7 +617,7 @@
             }
 
             await LoadCategoriesAsync();
-            importMessage = $"Đã nhập thành công {imported} loại sản phẩm.";
+            importMessage = $"Đã đọc và nhập thành công {imported} loại sản phẩm từ file Excel.";
             importSucceeded = true;
         }
         catch (Exception ex)

@@ -391,6 +391,125 @@ h1:focus {
     color: #64748b;
 }
 
+/* Khung chọn file Excel rõ ràng, dễ bấm */
+.bakery-excel-dropzone {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    width: 100%;
+    padding: 1.35rem 1rem;
+    border: 2px dashed #93c5fd;
+    border-radius: .85rem;
+    background: #f8fbff;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+
+.bakery-excel-dropzone:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 10%);
+}
+
+.bakery-excel-dropzone-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: .75rem;
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-size: 1.45rem;
+}
+
+.bakery-excel-dropzone-title {
+    color: #0f172a;
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+.bakery-excel-dropzone-sub {
+    color: #64748b;
+    font-size: .74rem;
+}
+
+.bakery-excel-dropzone-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    margin-top: .25rem;
+    padding: .4rem .9rem;
+    border-radius: .5rem;
+    background: #2563eb;
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgb(37 99 235 / 25%);
+}
+
+.bakery-excel-dropzone:hover .bakery-excel-dropzone-btn {
+    background: #1d4ed8;
+}
+
+.bakery-excel-file-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+input[type="file"].bakery-input {
+    padding: .45rem .6rem !important;
+    cursor: pointer;
+}
+
+input[type="file"].bakery-input::file-selector-button {
+    margin-right: .75rem;
+    padding: .4rem .85rem;
+    border: none;
+    border-radius: .45rem;
+    background: #2563eb;
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+input[type="file"].bakery-input::file-selector-button:hover {
+    background: #1d4ed8;
+}
+
+html.dark .bakery-excel-dropzone {
+    background: rgba(30, 58, 138, 0.14);
+    border-color: rgba(96, 165, 250, 0.45);
+}
+
+html.dark .bakery-excel-dropzone:hover {
+    background: rgba(30, 58, 138, 0.25);
+    border-color: #60a5fa;
+}
+
+html.dark .bakery-excel-dropzone-icon {
+    background: rgba(37, 99, 235, 0.25);
+    color: #93c5fd;
+}
+
+html.dark .bakery-excel-dropzone-title {
+    color: #f8fafc;
+}
+
+html.dark .bakery-excel-dropzone-sub {
+    color: #94a3b8;
+}
+
 .promotion-detail-header {
     padding-bottom: .85rem !important;
     margin-bottom: .85rem;

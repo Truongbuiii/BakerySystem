@@ -39,13 +39,9 @@
                 <iconify-icon icon="solar:restart-linear" class="text-base"></iconify-icon>
                 <span>Làm mới</span>
             </button>
-            <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportToExcel" title="Xuất toàn bộ danh sách sản phẩm ra Excel">
-                <iconify-icon icon="solar:file-download-linear" class="text-base text-emerald-600"></iconify-icon>
-                <span>Xuất Excel</span>
-            </button>
             <AuthorizeView Roles="Admin">
                 <Authorized>
-                    <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true" title="Nhập danh sách sản phẩm từ file Excel/CSV">
+                    <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true" title="Nhập danh sách sản phẩm từ file Excel (.xlsx/.csv)">
                         <iconify-icon icon="solar:file-send-linear" class="text-base text-blue-600"></iconify-icon>
                         <span>Nhập Excel</span>
                     </button>
@@ -946,15 +942,25 @@
                         <iconify-icon icon="solar:info-circle-bold" class="text-base"></iconify-icon>
                         <span>Cấu trúc cột dữ liệu yêu cầu:</span>
                     </div>
-                    <p class="mb-2">File CSV cần có thứ tự cột: <code>Tên món, Phân loại, Giá bán, Tồn kho, Mô tả</code></p>
+                    <p class="mb-2">File Excel (.xlsx) hoặc CSV cần có thứ tự cột: <code>Tên món, Phân loại, Giá bán, Tồn kho, Mô tả</code></p>
                     <button type="button" class="bakery-btn bakery-btn-outline bakery-btn-sm bg-white dark:bg-slate-800" @onclick="DownloadTemplateExcel">
                         <iconify-icon icon="solar:download-linear"></iconify-icon> Tải file mẫu (.csv)
                     </button>
                 </div>
 
                 <div>
-                    <label class="bakery-label mb-2">Chọn file từ máy tính của bạn:</label>
-                    <InputFile OnChange="HandleImportFileSelected" accept=".csv,.txt" class="bakery-input w-full" />
+                    <label class="bakery-excel-dropzone">
+                        <InputFile OnChange="HandleImportFileSelected" accept=".xlsx,.csv,.txt" class="bakery-excel-file-input" />
+                        <span class="bakery-excel-dropzone-icon">
+                            <iconify-icon icon="solar:cloud-upload-bold"></iconify-icon>
+                        </span>
+                        <span class="bakery-excel-dropzone-title">Chọn file Excel danh sách sản phẩm</span>
+                        <span class="bakery-excel-dropzone-sub">Hỗ trợ định dạng .xlsx, .csv (tối đa 5MB)</span>
+                        <span class="bakery-excel-dropzone-btn">
+                            <iconify-icon icon="solar:folder-open-linear"></iconify-icon>
+                            <span>Chọn tệp từ máy tính</span>
+                        </span>
+                    </label>
                 </div>
 
                 @if (!string.IsNullOrEmpty(importStatusMessage))
@@ -1084,25 +1090,19 @@
             importIsSuccess = true;
             StateHasChanged();
 
-            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
-            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
-
+            var rows = await ExcelSheetReader.ReadRowsAsync(file, maxAllowedSize: 5 * 1024 * 1024);
             int successCount = 0;
             int lineIdx = 0;
-            string? line;
 
-            while ((line = await reader.ReadLineAsync()) != null)
+            foreach (var parts in rows)
             {
                 lineIdx++;
-                if (lineIdx == 1 && (line.Contains("Tên món") || line.Contains("ProductName")))
+                if (lineIdx == 1 && parts.Length > 0 && (parts[0].Contains("Tên món", StringComparison.OrdinalIgnoreCase) || parts[0].Contains("ProductName", StringComparison.OrdinalIgnoreCase)))
                 {
                     continue; // Skip header
                 }
 
-                if (string.IsNullOrWhiteSpace(line)) continue;
-
-                var parts = line.Split(',');
-                if (parts.Length >= 3)
+                if (parts.Length >= 3 && !string.IsNullOrWhiteSpace(parts[0]))
                 {
                     var prodName = parts[0].Trim();
                     var catName = parts[1].Trim();

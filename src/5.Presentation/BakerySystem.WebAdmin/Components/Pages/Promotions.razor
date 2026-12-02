@@ -13,11 +13,51 @@
         <p class="text-bodytext">Thiết lập thời hạn và kết hợp điều kiện theo tổng đơn hàng hoặc theo sản phẩm.</p>
     </div>
     <div class="bakery-page-actions">
-        <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportPromotionsToExcel">Xuất Excel</button>
+        <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true" title="Nhập danh sách khuyến mãi từ file Excel (.xlsx/.csv)">
+            <iconify-icon icon="solar:file-send-linear" class="text-base text-blue-600"></iconify-icon>
+            <span>Nhập Excel</span>
+        </button>
         <button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintPromotionsToPdf">In / Xuất PDF</button>
         <button class="bakery-btn bakery-btn-primary bakery-btn-sm" @onclick="OpenCreatePromotionForm">Thêm khuyến mãi</button>
     </div>
 </div>
+
+@if (isImportModalOpen)
+{
+    <div class="bakery-modal-backdrop" @onclick="CloseImportModal">
+        <div class="bakery-modal-card max-w-lg" @onclick:stopPropagation="true">
+            <div class="bakery-modal-header">
+                <h4 class="text-base font-bold mb-0">Nhập Excel khuyến mãi</h4>
+                <button type="button" class="text-slate-400 text-lg" @onclick="CloseImportModal">×</button>
+            </div>
+            <div class="bakery-modal-body">
+                <div class="mb-3 flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 p-3 text-xs">
+                    <span>Cột: <code>Mã KM, Tên chiến dịch, Loại (Invoice/Customer), Giảm %, Tối đa, Đơn tối thiểu, Chi tiêu khách tối thiểu, Từ ngày, Đến ngày, Mô tả</code></span>
+                    <button type="button" class="bakery-btn bakery-btn-secondary bakery-btn-sm shrink-0" @onclick="DownloadPromotionTemplate">Tải file mẫu</button>
+                </div>
+                <label class="bakery-excel-dropzone">
+                    <InputFile OnChange="HandlePromotionImport" accept=".xlsx,.csv,.txt" class="bakery-excel-file-input" />
+                    <span class="bakery-excel-dropzone-icon">
+                        <iconify-icon icon="solar:cloud-upload-bold"></iconify-icon>
+                    </span>
+                    <span class="bakery-excel-dropzone-title">Chọn file Excel danh sách khuyến mãi</span>
+                    <span class="bakery-excel-dropzone-sub">Hỗ trợ định dạng .xlsx, .csv (tối đa 5MB)</span>
+                    <span class="bakery-excel-dropzone-btn">
+                        <iconify-icon icon="solar:folder-open-linear"></iconify-icon>
+                        <span>Chọn tệp từ máy tính</span>
+                    </span>
+                </label>
+                @if (!string.IsNullOrWhiteSpace(importMessage))
+                {
+                    <p class="mt-3 text-sm @(importSucceeded ? "text-emerald-600" : "text-rose-600")">@importMessage</p>
+                }
+            </div>
+            <div class="bakery-modal-footer">
+                <button type="button" class="bakery-btn bakery-btn-outline" @onclick="CloseImportModal">Đóng</button>
+            </div>
+        </div>
+    </div>
+}
 
 @if (promotionFormOpen)
 {
@@ -917,9 +957,102 @@
     private bool promotionFormOpen;
     private Promotion? selectedPromotion;
     private bool codeCopied;
+    private bool isImportModalOpen;
+    private string? importMessage;
+    private bool importSucceeded;
 
-    private async Task ExportPromotionsToExcel() =>
-        await JS.InvokeVoidAsync("bakeryExcel.exportToExcel", "promotions-table", $"Danh_Sach_Khuyen_Mai_Bakery_{DateTime.Now:yyyyMMdd_HHmmss}");
+    private void CloseImportModal()
+    {
+        isImportModalOpen = false;
+        importMessage = null;
+    }
+
+    private async Task DownloadPromotionTemplate()
+    {
+        var csv = "Mã khuyến mãi,Tên chiến dịch,Loại,Giảm %,Tối đa,Đơn tối thiểu,Chi tiêu khách tối thiểu,Ngày bắt đầu,Ngày kết thúc,Mô tả\r\n" +
+                  $"KM2026A,Ưu đãi cuối tuần,Invoice,10,50000,150000,0,{DateTime.Today:dd/MM/yyyy},{DateTime.Today.AddDays(14):dd/MM/yyyy},Giảm 10% cho đơn từ 150k\r\n" +
+                  $"VIP2TR,Tri ân khách VIP 2 triệu,Customer,15,100000,0,2000000,{DateTime.Today:dd/MM/yyyy},{DateTime.Today.AddDays(30):dd/MM/yyyy},Dành cho khách đã mua từ 2 triệu";
+        await JS.InvokeVoidAsync("bakeryExcel.downloadTemplate", "Mau_Nhap_Khuyen_Mai_Bakery", csv);
+    }
+
+    private async Task HandlePromotionImport(InputFileChangeEventArgs args)
+    {
+        if (args.File is null) return;
+        try
+        {
+            var rows = await ExcelSheetReader.ReadRowsAsync(args.File, maxAllowedSize: 5 * 1024 * 1024);
+            var imported = 0;
+            var lineNumber = 0;
+
+            foreach (var cols in rows)
+            {
+                lineNumber++;
+                if (lineNumber == 1 && cols.Length > 0 && (cols[0].Contains("Mã khuyến mãi", StringComparison.OrdinalIgnoreCase) || cols[0].Contains("PromotionCode", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                if (cols.Length < 4 || string.IsNullOrWhiteSpace(cols[0]))
+                    throw new InvalidOperationException($"Dòng {lineNumber} thiếu thông tin bắt buộc (Mã khuyến mãi, Tên chiến dịch, Loại, Giảm %).");
+
+                var code = cols[0].Trim().ToUpperInvariant();
+                var name = cols.Length > 1 && !string.IsNullOrWhiteSpace(cols[1]) ? cols[1].Trim() : code;
+                var typeStr = cols.Length > 2 ? cols[2].Trim() : "Invoice";
+                var isCustomer = typeStr.Equals("Customer", StringComparison.OrdinalIgnoreCase) || typeStr.Contains("khách", StringComparison.OrdinalIgnoreCase) || typeStr.Contains("tự do", StringComparison.OrdinalIgnoreCase);
+
+                decimal.TryParse(cols[3].Trim(), out var percent);
+                if (percent <= 0 || percent > 100) percent = 10;
+
+                decimal cap = 50000;
+                if (cols.Length > 4 && decimal.TryParse(cols[4].Trim(), out var parsedCap) && parsedCap > 0) cap = parsedCap;
+
+                decimal minOrder = 0;
+                if (cols.Length > 5 && decimal.TryParse(cols[5].Trim(), out var parsedMin) && parsedMin >= 0) minOrder = parsedMin;
+
+                decimal? minSpent = null;
+                if (cols.Length > 6 && decimal.TryParse(cols[6].Trim(), out var parsedSpent) && parsedSpent > 0) minSpent = parsedSpent;
+
+                var startDate = DateTime.Today;
+                if (cols.Length > 7 && ExcelSheetReader.TryParseExcelDate(cols[7], out var sDate)) startDate = sDate;
+
+                var endDate = startDate.AddDays(7);
+                if (cols.Length > 8 && ExcelSheetReader.TryParseExcelDate(cols[8], out var eDate)) endDate = eDate;
+
+                var desc = cols.Length > 9 ? cols[9].Trim() : null;
+
+                await PromotionManager.SaveAsync(
+                    new Promotion
+                    {
+                        PromotionCode = code,
+                        PromotionName = name,
+                        StartDate = startDate,
+                        EndDate = endDate,
+                        Description = desc
+                    },
+                    useInvoiceCondition: true,
+                    useProductCondition: false,
+                    invoicePercent: percent,
+                    minimum: minOrder,
+                    invoiceCap: cap,
+                    productRules: [],
+                    usageLimit: null,
+                    invoiceDiscountAmount: null,
+                    isCustomerVoucher: isCustomer,
+                    minCustomerTotalSpent: isCustomer ? minSpent : null);
+
+                imported++;
+            }
+
+            campaigns = await PromotionManager.GetAsync();
+            usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+            selectedPromotion = campaigns.FirstOrDefault();
+            importMessage = $"Đã đọc và nhập thành công {imported} chương trình khuyến mãi từ file Excel.";
+            importSucceeded = true;
+        }
+        catch (Exception ex)
+        {
+            importMessage = "Lỗi đọc file Excel: " + ex.Message;
+            importSucceeded = false;
+        }
+    }
 
     private async Task PrintPromotionsToPdf() =>
         await JS.InvokeVoidAsync("bakeryPdf.printReportToPdf", "Danh_Sach_Khuyen_Mai_BakerySystem", "print-promotions");

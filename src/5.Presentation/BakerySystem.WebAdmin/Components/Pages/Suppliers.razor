@@ -22,13 +22,9 @@
             <iconify-icon icon="solar:restart-linear" class="text-base"></iconify-icon>
             <span>Làm mới</span>
         </button>
-        <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ExportToExcel">
-            <iconify-icon icon="solar:file-download-linear" class="text-base text-emerald-600"></iconify-icon>
-            <span>Xuất Excel</span>
-        </button>
         <AuthorizeView Roles="Admin">
             <Authorized>
-                <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true">
+                <button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true" title="Nhập danh sách nhà cung cấp từ file Excel (.xlsx/.csv)">
                     <iconify-icon icon="solar:file-send-linear" class="text-base text-blue-600"></iconify-icon>
                     <span>Nhập Excel</span>
                 </button>
@@ -289,7 +285,18 @@
                         Tải file mẫu
                     </button>
                 </div>
-                <InputFile OnChange="HandleSupplierImport" accept=".csv,.txt" class="bakery-input w-full" />
+                <label class="bakery-excel-dropzone">
+                    <InputFile OnChange="HandleSupplierImport" accept=".xlsx,.csv,.txt" class="bakery-excel-file-input" />
+                    <span class="bakery-excel-dropzone-icon">
+                        <iconify-icon icon="solar:cloud-upload-bold"></iconify-icon>
+                    </span>
+                    <span class="bakery-excel-dropzone-title">Chọn file Excel nhà cung cấp</span>
+                    <span class="bakery-excel-dropzone-sub">Hỗ trợ định dạng .xlsx, .csv (tối đa 5MB)</span>
+                    <span class="bakery-excel-dropzone-btn">
+                        <iconify-icon icon="solar:folder-open-linear"></iconify-icon>
+                        <span>Chọn tệp từ máy tính</span>
+                    </span>
+                </label>
                 @if (!string.IsNullOrWhiteSpace(importMessage))
                 {
                     <p class="mt-3 text-sm @(importSucceeded ? "text-emerald-600" : "text-rose-600")">@importMessage</p>
@@ -683,21 +690,18 @@
 
         try
         {
-            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
-            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            var rows = await ExcelSheetReader.ReadRowsAsync(file, maxAllowedSize: 5 * 1024 * 1024);
             var successCount = 0;
             var lineNumber = 0;
-            string? line;
 
-            while ((line = await reader.ReadLineAsync()) is not null)
+            foreach (var columns in rows)
             {
                 lineNumber++;
-                if (lineNumber == 1 && line.Contains("Tên nhà cung cấp", StringComparison.OrdinalIgnoreCase))
+                if (lineNumber == 1 && columns.Length > 0 && (columns[0].Contains("Tên nhà cung cấp", StringComparison.OrdinalIgnoreCase) || columns[0].Contains("Supplier", StringComparison.OrdinalIgnoreCase)))
                     continue;
 
-                var columns = line.Split(',', 3);
                 if (columns.Length < 3 || string.IsNullOrWhiteSpace(columns[0]))
-                    throw new InvalidOperationException($"Dòng {lineNumber} không đúng định dạng.");
+                    throw new InvalidOperationException($"Dòng {lineNumber} không đúng định dạng (cần 3 cột: Tên nhà cung cấp, Số điện thoại, Địa chỉ).");
 
                 await Inventory.SaveSupplierAsync(new Supplier
                 {
@@ -709,7 +713,7 @@
             }
 
             await Load();
-            importMessage = $"Đã nhập thành công {successCount} nhà cung cấp.";
+            importMessage = $"Đã đọc và nhập thành công {successCount} nhà cung cấp từ file Excel.";
             importSucceeded = true;
         }
         catch (Exception ex)
