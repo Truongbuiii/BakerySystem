@@ -6,6 +6,7 @@ using BakerySystem.API;
 using BakerySystem.Domain.Enums;
 using BakerySystem.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -77,6 +78,19 @@ else
     app.UseHttpsRedirection();
 }
 app.UseCors("MobileApp");
+
+// Phục vụ chung thư mục ảnh uploads từ WebAdmin để MobileApp hiển thị ngay ảnh vừa upload trên WebAdmin
+var sharedUploadsDir = Path.GetFullPath(
+    Path.Combine(app.Environment.ContentRootPath, "..", "..", "5.Presentation", "BakerySystem.WebAdmin", "wwwroot", "uploads"));
+if (Directory.Exists(sharedUploadsDir))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(sharedUploadsDir),
+        RequestPath = "/uploads"
+    });
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapMobileApi();

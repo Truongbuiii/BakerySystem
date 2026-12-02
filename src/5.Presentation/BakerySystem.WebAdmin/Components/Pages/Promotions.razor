@@ -569,7 +569,7 @@
             </div>
         </div>
         <div class="promotion-list">
-            @foreach (var p in FilteredCampaigns)
+            @foreach (var p in PagedCampaigns)
             {
                 <button type="button" class="promotion-list-item @(selectedPromotion?.PromotionID == p.PromotionID ? "promotion-list-item-selected" : "")" @onclick="() => SelectPromotion(p)">
                     <span class="promotion-list-item-main">
@@ -588,6 +588,11 @@
                 <div class="promotion-empty-state">Không có mã khuyến mãi phù hợp với bộ lọc.</div>
             }
         </div>
+        <PaginationBar CurrentPage="@currentPage"
+                       PageSize="@PageSize"
+                       TotalItems="@FilteredCampaignList.Count"
+                       ItemLabel="chương trình"
+                       OnPageChanged="p => currentPage = p" />
     </section>
 
     <section class="bakery-filter-card promotion-detail-panel">
@@ -907,7 +912,22 @@
 </div>
 
 @code {
+    private const int PageSize = 8;
+    private int currentPage = 1;
     private List<Promotion> campaigns = [];
+
+    private List<Promotion> FilteredCampaignList => FilteredCampaigns.ToList();
+
+    private IEnumerable<Promotion> PagedCampaigns
+    {
+        get
+        {
+            var list = FilteredCampaignList;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(list.Count / (double)PageSize));
+            var safePage = Math.Clamp(currentPage, 1, totalPages);
+            return list.Skip((safePage - 1) * PageSize).Take(PageSize);
+        }
+    }
     private List<Product> products = [];
     private List<Category> categories = [];
     private HashSet<int> usedPromotionIds = [];

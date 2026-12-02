@@ -284,7 +284,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var item in filteredProducts)
+                        @foreach (var item in PagedProducts)
                         {
                             <tr class="bakery-row-clickable @(selectedProduct?.ProductID == item.ProductID ? "bakery-row-selected" : "")" @onclick="() => SelectProduct(item)">
                                 <!-- ID -->
@@ -404,6 +404,12 @@
                     </tbody>
                 </table>
             </div>
+
+            <PaginationBar CurrentPage="@currentPage"
+                           PageSize="@PageSize"
+                           TotalItems="@filteredProducts.Count"
+                           ItemLabel="món"
+                           OnPageChanged="p => currentPage = p" />
 
             <!-- Table Footer -->
             <div class="bakery-table-footer">
@@ -1155,10 +1161,22 @@
     private bool isSubmitting = false;
 
     // Data lists
+    private const int PageSize = 10;
+    private int currentPage = 1;
     private List<ProductDto> allProducts = new();
     private List<ProductDto> filteredProducts = new();
     private List<CategoryDto> categories = new();
     private ProductStatsDto? stats;
+
+    private IEnumerable<ProductDto> PagedProducts
+    {
+        get
+        {
+            var totalPages = Math.Max(1, (int)Math.Ceiling(filteredProducts.Count / (double)PageSize));
+            var safePage = Math.Clamp(currentPage, 1, totalPages);
+            return filteredProducts.Skip((safePage - 1) * PageSize).Take(PageSize);
+        }
+    }
 
     // Filters & Query Parameters
     [SupplyParameterFromQuery(Name = "categoryId")]

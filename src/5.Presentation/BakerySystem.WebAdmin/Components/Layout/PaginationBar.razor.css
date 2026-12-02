@@ -1,0 +1,76 @@
+.bakery-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.bakery-pagination.is-rounded {
+    margin-top: 0.85rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+:global(html.dark) .bakery-pagination {
+    background: #0f172a;
+    border-color: #334155;
+    color: #94a3b8;
+}
+
+.bakery-page-btns {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.bakery-page-btn {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 0.5rem;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+:global(html.dark) .bakery-page-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #cbd5e1;
+}
+
+.bakery-page-btn:hover:not(:disabled) {
+    border-color: #2563eb;
+    color: #2563eb;
+    background: #eff6ff;
+}
+
+:global(html.dark) .bakery-page-btn:hover:not(:disabled) {
+    background: #1e3a8a;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+.bakery-page-btn.active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+}
+
+.bakery-page-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}

@@ -1,0 +1,66 @@
+@if (TotalPages > 1)
+{
+    <div class="bakery-pagination @(Rounded ? "is-rounded" : "")">
+        <span>
+            Trang <strong>@SafeCurrentPage</strong> / @TotalPages
+            (Hiển thị @StartItem–@EndItem / @TotalItems @ItemLabel)
+        </span>
+        <div class="bakery-page-btns">
+            <button type="button"
+                    class="bakery-page-btn"
+                    disabled="@(SafeCurrentPage <= 1)"
+                    @onclick="() => SelectPageAsync(SafeCurrentPage - 1)"
+                    title="Trang trước">
+                <iconify-icon icon="solar:alt-arrow-left-linear"></iconify-icon>
+            </button>
+            @foreach (var p in VisiblePageNumbers)
+            {
+                <button type="button"
+                        class="bakery-page-btn @(p == SafeCurrentPage ? "active" : "")"
+                        @onclick="() => SelectPageAsync(p)">
+                    @p
+                </button>
+            }
+            <button type="button"
+                    class="bakery-page-btn"
+                    disabled="@(SafeCurrentPage >= TotalPages)"
+                    @onclick="() => SelectPageAsync(SafeCurrentPage + 1)"
+                    title="Trang sau">
+                <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon>
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int CurrentPage { get; set; } = 1;
+    [Parameter] public int PageSize { get; set; } = 10;
+    [Parameter] public int TotalItems { get; set; }
+    [Parameter] public string ItemLabel { get; set; } = "mục";
+    [Parameter] public bool Rounded { get; set; }
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    private int EffectivePageSize => Math.Max(1, PageSize);
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalItems / (double)EffectivePageSize));
+    private int SafeCurrentPage => Math.Clamp(CurrentPage, 1, TotalPages);
+    private int StartItem => TotalItems == 0 ? 0 : ((SafeCurrentPage - 1) * EffectivePageSize) + 1;
+    private int EndItem => Math.Min(SafeCurrentPage * EffectivePageSize, TotalItems);
+
+    private IEnumerable<int> VisiblePageNumbers
+    {
+        get
+        {
+            var start = Math.Max(1, SafeCurrentPage - 2);
+            var end = Math.Min(TotalPages, start + 4);
+            start = Math.Max(1, end - 4);
+            return Enumerable.Range(start, end - start + 1);
+        }
+    }
+
+    private Task SelectPageAsync(int page)
+    {
+        var clamped = Math.Clamp(page, 1, TotalPages);
+        if (clamped == CurrentPage) return Task.CompletedTask;
+        return OnPageChanged.InvokeAsync(clamped);
+    }
+}

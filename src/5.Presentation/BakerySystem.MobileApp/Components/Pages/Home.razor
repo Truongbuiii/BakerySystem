@@ -2168,6 +2168,11 @@ else
             rawUrl = rawUrl[2..];
         }
 
+        if (rawUrl.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{BakerySystem.MobileApp.ApiConfiguration.BaseUrl.TrimEnd('/')}/{rawUrl}";
+        }
+
         if (!rawUrl.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
         {
             return fallback;

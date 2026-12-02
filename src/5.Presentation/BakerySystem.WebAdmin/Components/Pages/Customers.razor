@@ -224,7 +224,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var c in FilteredCustomers)
+                            @foreach (var c in PagedCustomers)
                             {
                                 var isSelected = selectedCustomer?.CustomerId == c.CustomerId;
                                 <tr class="bakery-row-clickable @(isSelected ? "bakery-row-selected" : "")"
@@ -271,6 +271,11 @@
                         </tbody>
                     </table>
                 </div>
+                <PaginationBar CurrentPage="@currentPage"
+                               PageSize="@PageSize"
+                               TotalItems="@FilteredCustomerList.Count"
+                               ItemLabel="khách hàng"
+                               OnPageChanged="p => currentPage = p" />
             }
         </div>
 
@@ -593,6 +598,9 @@
     private bool toastIsError;
     private CancellationTokenSource? toastCts;
 
+    private const int PageSize = 10;
+    private int currentPage = 1;
+
     private string searchKeyword = string.Empty;
     private string selectedSourceFilter = "all";
     private string selectedStatusFilter = "all";
@@ -611,6 +619,19 @@
             (c.Phone != null && c.Phone.Contains(searchKeyword.Trim(), StringComparison.OrdinalIgnoreCase)) ||
             (c.Username != null && c.Username.Contains(searchKeyword.Trim(), StringComparison.OrdinalIgnoreCase)) ||
             (!string.IsNullOrEmpty(c.CustomerCode) && c.CustomerCode.Contains(searchKeyword.Trim(), StringComparison.OrdinalIgnoreCase))));
+
+    private List<CustomerListItemDto> FilteredCustomerList => FilteredCustomers.ToList();
+
+    private IEnumerable<CustomerListItemDto> PagedCustomers
+    {
+        get
+        {
+            var list = FilteredCustomerList;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(list.Count / (double)PageSize));
+            var safePage = Math.Clamp(currentPage, 1, totalPages);
+            return list.Skip((safePage - 1) * PageSize).Take(PageSize);
+        }
+    }
 
     private bool isAdmin;
 

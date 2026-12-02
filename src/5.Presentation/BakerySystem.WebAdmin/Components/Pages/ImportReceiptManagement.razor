@@ -188,7 +188,7 @@
                 <table id="import-receipts-management-table" class="bakery-table w-full text-sm">
                     <thead><tr><th>Mã phiếu</th><th>Ngày</th><th>Trạng thái</th><th class="text-right">Tổng tiền</th></tr></thead>
                     <tbody>
-                        @foreach (var receipt in FilteredReceiptList)
+                        @foreach (var receipt in PagedReceipts)
                         {
                             <tr class="bakery-row-clickable @(selected?.ReceiptID == receipt.ReceiptID ? "bakery-row-selected" : "")"
                                 @onclick="() => selected = receipt">
@@ -217,6 +217,11 @@
                     </tbody>
                 </table>
             </div>
+            <PaginationBar CurrentPage="@currentPage"
+                           PageSize="@PageSize"
+                           TotalItems="@FilteredReceiptList.Count"
+                           ItemLabel="phiếu"
+                           OnPageChanged="p => currentPage = p" />
         }
     </div>
 
@@ -521,7 +526,21 @@
     private IEnumerable<ImportReceipt> FilteredReceipts => ReceiptsForStatusCount.Where(receipt =>
         statusFilter == "All" || receipt.Status == statusFilter);
 
+    private const int PageSize = 10;
+    private int currentPage = 1;
+
     private List<ImportReceipt> FilteredReceiptList => FilteredReceipts.ToList();
+
+    private IEnumerable<ImportReceipt> PagedReceipts
+    {
+        get
+        {
+            var list = FilteredReceiptList;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(list.Count / (double)PageSize));
+            var safePage = Math.Clamp(currentPage, 1, totalPages);
+            return list.Skip((safePage - 1) * PageSize).Take(PageSize);
+        }
+    }
 
     private bool isAdmin;
 

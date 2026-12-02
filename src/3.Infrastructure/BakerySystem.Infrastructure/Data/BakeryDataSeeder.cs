@@ -1072,5 +1072,678 @@ public static class BakeryDataSeeder
                 await context.SaveChangesAsync();
             }
         }
+
+        // 9. Bổ sung dữ liệu mẫu mở rộng theo chuẩn (20 dòng bảng chính / 10 dòng bảng danh mục & vận hành)
+        await SeedExtendedSampleDataAsync(context);
+    }
+
+    private static async Task SeedExtendedSampleDataAsync(BakeryDbContext context)
+    {
+        var now = DateTime.Now;
+        var today = DateTime.Today;
+
+        // 9.1 Bổ sung Nhân sự (Employee + Account) đạt tối thiểu 10 nhân sự
+        var existingEmployeeCount = await context.Employees.CountAsync();
+        if (existingEmployeeCount < 10)
+        {
+            var existingUsernames = new HashSet<string>(
+                await context.Accounts.Select(a => a.Username).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            var staffTemplates = new (string Username, string Password, string Role, string Status, string FullName, string Phone, string Position)[]
+            {
+                ("manager02", "admin123", AccountRole.Admin, AccountStatus.Active, "Trần Minh Quân", "0909111222", "Quản lý"),
+                ("staff02", "staff123", AccountRole.Employee, AccountStatus.Active, "Phạm Thu Thảo", "0909222333", "Nhân viên"),
+                ("staff03", "staff123", AccountRole.Employee, AccountStatus.Active, "Nguyễn Đức Huy", "0909333444", "Nhân viên"),
+                ("staff04", "staff123", AccountRole.Employee, AccountStatus.Active, "Võ Ngọc Anh", "0909444555", "Nhân viên"),
+                ("staff05", "staff123", AccountRole.Employee, AccountStatus.Active, "Đặng Quốc Bảo", "0909555666", "Nhân viên"),
+                ("staff06", "staff123", AccountRole.Employee, AccountStatus.Active, "Hoàng Mỹ Duyên", "0909666777", "Nhân viên"),
+                ("staff07", "staff123", AccountRole.Employee, AccountStatus.Inactive, "Bùi Thanh Tùng", "0909777888", "Nhân viên")
+            };
+
+            var addedStaff = false;
+            foreach (var item in staffTemplates)
+            {
+                if (existingEmployeeCount >= 10) break;
+                if (!existingUsernames.Add(item.Username)) continue;
+
+                var account = new Account
+                {
+                    Username = item.Username,
+                    Password = BCrypt.Net.BCrypt.HashPassword(item.Password),
+                    Role = item.Role,
+                    Status = item.Status
+                };
+                context.Accounts.Add(account);
+                await context.SaveChangesAsync();
+
+                context.Employees.Add(new Employee
+                {
+                    AccountID = account.AccountID,
+                    FullName = item.FullName,
+                    Phone = item.Phone,
+                    Position = item.Position
+                });
+                existingEmployeeCount++;
+                addedStaff = true;
+            }
+
+            if (addedStaff)
+                await context.SaveChangesAsync();
+        }
+
+        // 9.2 Bổ sung Khách hàng (Customer + Account Online) đạt tối thiểu 20 khách hàng
+        var existingCustomerCount = await context.Customers.CountAsync();
+        if (existingCustomerCount < 20)
+        {
+            var existingUsernames = new HashSet<string>(
+                await context.Accounts.Select(a => a.Username).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+            var existingPhones = new HashSet<string>(
+                await context.Customers.Where(c => c.Phone != null && c.Phone != "").Select(c => c.Phone!).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            var customerTemplates = new (string? Username, string Status, string LastName, string FirstName, string Phone, string Address)[]
+            {
+                ("cust03", AccountStatus.Active, "Phạm Minh", "Tuấn", "0913000001", "24 Hai Bà Trưng, Quận 1, TP.HCM"),
+                ("cust04", AccountStatus.Active, "Lê Hoàng", "Yến", "0913000002", "88 Cách Mạng Tháng 8, Quận 3, TP.HCM"),
+                ("cust05", AccountStatus.Active, "Nguyễn Gia", "Bảo", "0913000003", "152 Nguyễn Thị Minh Khai, Quận 3, TP.HCM"),
+                ("cust06", AccountStatus.Active, "Trần Ngọc", "Hân", "0913000004", "67 Phan Đăng Lưu, Phú Nhuận, TP.HCM"),
+                ("cust07", AccountStatus.Active, "Vũ Đình", "Khoa", "0913000005", "310 Cộng Hòa, Tân Bình, TP.HCM"),
+                ("cust08", AccountStatus.Active, "Đỗ Thị Kim", "Ngân", "0913000006", "45 Điện Biên Phủ, Bình Thạnh, TP.HCM"),
+                ("cust09", AccountStatus.Active, "Huỳnh Tấn", "Phát", "0913000007", "118 Sư Vạn Hạnh, Quận 10, TP.HCM"),
+                ("cust10", AccountStatus.Active, "Bùi Minh", "Thư", "0913000008", "205 Nguyễn Văn Cừ, Quận 5, TP.HCM"),
+                ("cust11", AccountStatus.Inactive, "Ngô Quang", "Hải", "0913000009", "92 Lê Văn Sỹ, Quận 3, TP.HCM"),
+                ("cust12", AccountStatus.Inactive, "Dương Thanh", "Trúc", "0913000010", "14 Trường Sơn, Tân Bình, TP.HCM"),
+                (null, AccountStatus.Active, "Trương Quốc", "Vinh", "0938111001", "210 Xô Viết Nghệ Tĩnh, Bình Thạnh, TP.HCM"),
+                (null, AccountStatus.Active, "Mai Phương", "Thảo", "0938111002", "75 Nguyễn Trãi, Quận 1, TP.HCM"),
+                (null, AccountStatus.Active, "Lý Hoàng", "Nam", "0938111003", "33 Hoàng Văn Thụ, Phú Nhuận, TP.HCM"),
+                (null, AccountStatus.Active, "Phan Thị Lan", "Anh", "0938111004", "190 Lý Thường Kiệt, Quận 10, TP.HCM"),
+                (null, AccountStatus.Active, "Cao Văn", "Hùng", "0938111005", "540 Quang Trung, Gò Vấp, TP.HCM"),
+                (null, AccountStatus.Active, "Tạ Ngọc", "Diễm", "0938111006", "12 Nguyễn Hữu Cảnh, Bình Thạnh, TP.HCM")
+            };
+
+            var addedCustomers = false;
+            foreach (var item in customerTemplates)
+            {
+                if (existingCustomerCount >= 20) break;
+                if (!existingPhones.Add(item.Phone)) continue;
+
+                int? accountId = null;
+                if (!string.IsNullOrWhiteSpace(item.Username) && existingUsernames.Add(item.Username))
+                {
+                    var account = new Account
+                    {
+                        Username = item.Username,
+                        Password = BCrypt.Net.BCrypt.HashPassword("customer123"),
+                        Role = AccountRole.Customer,
+                        Status = item.Status
+                    };
+                    context.Accounts.Add(account);
+                    await context.SaveChangesAsync();
+                    accountId = account.AccountID;
+                }
+
+                context.Customers.Add(new Customer
+                {
+                    AccountID = accountId,
+                    LastName = item.LastName,
+                    FirstName = item.FirstName,
+                    Phone = item.Phone,
+                    Address = item.Address
+                });
+                existingCustomerCount++;
+                addedCustomers = true;
+            }
+
+            if (addedCustomers)
+                await context.SaveChangesAsync();
+        }
+
+        // 9.3 Bổ sung Loại sản phẩm (Category) đạt tối thiểu 10 loại
+        var existingCategoryCount = await context.Categories.CountAsync();
+        if (existingCategoryCount < 10)
+        {
+            var existingCategoryNames = new HashSet<string>(
+                await context.Categories.Select(c => c.CategoryName).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            var categoryTemplates = new (string Name, bool IsActive)[]
+            {
+                ("Bánh quy & Cookies", true),
+                ("Bánh bông lan & Chiffon", true),
+                ("Bánh Tart & Pie", true),
+                ("Bánh lạnh & Cheesecake", true),
+                ("Bánh trung thu & Theo mùa", true),
+                ("Đồ uống kèm bánh", true),
+                ("Combo quà tặng sự kiện", false)
+            };
+
+            var addedCategories = false;
+            foreach (var item in categoryTemplates)
+            {
+                if (existingCategoryCount >= 10) break;
+                if (!existingCategoryNames.Add(item.Name)) continue;
+
+                context.Categories.Add(new Category
+                {
+                    CategoryName = item.Name,
+                    IsActive = item.IsActive
+                });
+                existingCategoryCount++;
+                addedCategories = true;
+            }
+
+            if (addedCategories)
+                await context.SaveChangesAsync();
+        }
+
+        // 9.4 Bổ sung Sản phẩm (Product) đạt tối thiểu 20 sản phẩm
+        var allCategories = await context.Categories.OrderBy(c => c.CategoryID).ToListAsync();
+        var existingProductCount = await context.Products.CountAsync();
+        if (existingProductCount < 20 && allCategories.Count > 0)
+        {
+            int ResolveCategoryId(string preferredName, int fallbackIndex)
+            {
+                var found = allCategories.FirstOrDefault(c => c.CategoryName.Equals(preferredName, StringComparison.OrdinalIgnoreCase));
+                return found?.CategoryID ?? allCategories[fallbackIndex % allCategories.Count].CategoryID;
+            }
+
+            var existingProductNames = new HashSet<string>(
+                await context.Products.Select(p => p.ProductName).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            var productTemplates = new (string CategoryName, int FallbackIdx, string Name, string Desc, decimal Price, int Qty, string ImageUrl, bool IsActive)[]
+            {
+                ("Bánh kem sinh nhật", 0, "Bánh Kem Red Velvet Phô Mai 20cm", "Cốt bánh nhung đỏ mịn ẩm kết hợp lớp kem phô mai béo nhẹ thơm mùi vani tự nhiên.", 460000m, 14, "/assets/images/products/black-forest.jpg", true),
+                ("Bánh kem sinh nhật", 0, "Bánh Kem Matcha Trà Xanh Nhật 22cm", "Hương trà xanh Uji đậm vị hòa quyện cùng kem tươi đánh bông ít ngọt.", 450000m, 4, "/assets/images/products/corn-cake.jpg", true),
+                ("Bánh ngọt & Mousse", 1, "Bánh Mousse Chanh Dây Nhiệt Đới", "Lớp mousse chanh dây chua ngọt thanh mát phủ gương bóng tự nhiên.", 270000m, 22, "/assets/images/products/mousse.jpg", true),
+                ("Bánh ngọt & Mousse", 1, "Bánh Mousse Xoài Cát Hòa Lộc", "Xoài chín tự nhiên kết hợp kem tươi whipping mịn mượt, thơm dịu.", 285000m, 3, "/assets/images/products/mousse.jpg", true),
+                ("Bánh mì & Croissant", 2, "Bánh Mì Bơ Tỏi Phô Mai Hàn Quốc", "Vỏ bánh giòn thơm mùi bơ tỏi, nhân kem phô mai béo ngậy tan chảy.", 95000m, 35, "/assets/images/products/brioche.jpg", true),
+                ("Bánh mì & Croissant", 2, "Pain au Chocolat Bơ Pháp (Hộp 4)", "Bánh ngàn lớp nhân sô cô la đen Bỉ nguyên chất nướng vàng giòn.", 165000m, 28, "/assets/images/products/croissant.jpg", true),
+                ("Bánh quy & Cookies", 3, "Hộp Cookies Bơ Hạnh Nhân Hảo Hạng", "Bánh quy bơ giòn tan rắc lát hạnh nhân nướng thơm bùi, thích hợp làm quà tặng.", 145000m, 50, "/assets/images/products/croissant.jpg", true),
+                ("Bánh quy & Cookies", 3, "Cookies Sô Cô La Chip Hạt Óc Chó", "Cookies mềm dẻo phong cách Mỹ với hạt óc chó giòn và sô cô la chip đậm vị.", 135000m, 2, "/assets/images/products/black-forest.jpg", true),
+                ("Bánh bông lan & Chiffon", 4, "Bánh Bông Lan Trứng Muối Chà Bông", "Cốt bông lan mềm xốp phủ sốt dầu trứng béo mịn, trứng muối bùi và chà bông gà.", 210000m, 18, "/assets/images/products/corn-cake.jpg", true),
+                ("Bánh Tart & Pie", 5, "Set Bánh Tart Trứng Bồ Đào Nha (Hộp 6)", "Đế bánh ngàn lớp giòn rụm cùng nhân kem trứng nướng cháy cạnh thơm lừng.", 150000m, 0, "/assets/images/products/brioche.jpg", true),
+                ("Bánh lạnh & Cheesecake", 6, "Basque Burnt Cheesecake Phô Mai Cháy", "Bánh phô mai nướng kiểu Tây Ban Nha mềm mịn tan trong miệng, thơm caramel nhẹ.", 390000m, 12, "/assets/images/products/tiramisu.jpg", true),
+                ("Bánh lạnh & Cheesecake", 6, "Cheesecake Việt Quất Tươi Lạnh", "Đế bánh quy bơ giòn hòa quyện lớp cream cheese mát lạnh và mứt việt quất.", 320000m, 0, "/assets/images/products/mousse.jpg", true),
+                ("Đồ uống kèm bánh", 8, "Trà Đào Cam Sả Mật Ong (Chai 500ml)", "Trà đen ủ lạnh thanh mát kết hợp đào miếng giòn và hương sả dịu nhẹ.", 55000m, 40, "/assets/images/products/tiramisu.jpg", false),
+                ("Combo quà tặng sự kiện", 9, "Combo Tiệc Trà Chiều Hoàng Gia", "Gồm 1 Tiramisu Ý, 1 hộp Croissant và 1 hộp Cookies bơ hạnh nhân cao cấp.", 550000m, 10, "/assets/images/products/black-forest.jpg", false)
+            };
+
+            var addedProducts = false;
+            foreach (var item in productTemplates)
+            {
+                if (existingProductCount >= 20) break;
+                if (!existingProductNames.Add(item.Name)) continue;
+
+                context.Products.Add(new Product
+                {
+                    CategoryID = ResolveCategoryId(item.CategoryName, item.FallbackIdx),
+                    ProductName = item.Name,
+                    Description = item.Desc,
+                    Price = item.Price,
+                    Quantity = item.Qty,
+                    ImageURL = item.ImageUrl,
+                    IsActive = item.IsActive
+                });
+                existingProductCount++;
+                addedProducts = true;
+            }
+
+            if (addedProducts)
+                await context.SaveChangesAsync();
+        }
+
+        // 9.5 Bổ sung Khuyến mãi (Promotion) đạt tối thiểu 10 chương trình (đủ 3 loại & đa dạng trạng thái)
+        var allProducts = await context.Products.OrderBy(p => p.ProductID).ToListAsync();
+        var existingPromotionCount = await context.Promotions.CountAsync();
+        if (existingPromotionCount < 10)
+        {
+            var existingPromoCodes = new HashSet<string>(
+                await context.Promotions.Select(p => p.PromotionCode).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            // 1. OrderTier sắp hết hạn (trong 5 ngày)
+            if (existingPromotionCount < 10 && existingPromoCodes.Add("TIER500K"))
+            {
+                var p = new Promotion
+                {
+                    PromotionCode = "TIER500K",
+                    PromotionName = "Ưu đãi hóa đơn từ 500K cuối tuần",
+                    PromotionType = PromotionType.OrderTier,
+                    StartDate = today.AddDays(-10),
+                    EndDate = today.AddDays(5),
+                    Description = "Tự động giảm 12% (tối đa 100.000đ) cho hóa đơn từ 500.000đ",
+                    Status = PromotionStatus.Active
+                };
+                context.Promotions.Add(p);
+                await context.SaveChangesAsync();
+                context.PromotionOrderTiers.Add(new PromotionOrderTier
+                {
+                    PromotionID = p.PromotionID,
+                    MinOrderAmount = 500000m,
+                    DiscountPercent = 12m,
+                    MaxDiscountAmount = 100000m
+                });
+                await context.SaveChangesAsync();
+                existingPromotionCount++;
+            }
+
+            // 2. OrderTier sắp diễn ra (Upcoming)
+            if (existingPromotionCount < 10 && existingPromoCodes.Add("TIER800K"))
+            {
+                var p = new Promotion
+                {
+                    PromotionCode = "TIER800K",
+                    PromotionName = "Siêu ưu đãi tiệc lớn trên 800K",
+                    PromotionType = PromotionType.OrderTier,
+                    StartDate = today.AddDays(7),
+                    EndDate = today.AddDays(60),
+                    Description = "Giảm trực tiếp 120.000đ cho hóa đơn đặt tiệc từ 800.000đ",
+                    Status = PromotionStatus.Active
+                };
+                context.Promotions.Add(p);
+                await context.SaveChangesAsync();
+                context.PromotionOrderTiers.Add(new PromotionOrderTier
+                {
+                    PromotionID = p.PromotionID,
+                    MinOrderAmount = 800000m,
+                    DiscountPercent = 0m,
+                    DiscountAmount = 120000m,
+                    MaxDiscountAmount = 120000m
+                });
+                await context.SaveChangesAsync();
+                existingPromotionCount++;
+            }
+
+            // 3. Product promo đang chạy
+            if (existingPromotionCount < 10 && existingPromoCodes.Add("SALE_MOUSSE") && allProducts.Count >= 4)
+            {
+                var p = new Promotion
+                {
+                    PromotionCode = "SALE_MOUSSE",
+                    PromotionName = "Tuần lễ Bánh Mousse & Phô Mai",
+                    PromotionType = PromotionType.Product,
+                    StartDate = today.AddDays(-5),
+                    EndDate = today.AddDays(25),
+                    Description = "Giảm trực tiếp 10% cho các dòng bánh Mousse tươi",
+                    Status = PromotionStatus.Active
+                };
+                context.Promotions.Add(p);
+                await context.SaveChangesAsync();
+                context.PromotionProducts.Add(new PromotionProduct
+                {
+                    PromotionID = p.PromotionID,
+                    ProductID = allProducts[3].ProductID,
+                    DiscountPercent = 10m,
+                    MaxDiscountAmount = 40000m
+                });
+                await context.SaveChangesAsync();
+                existingPromotionCount++;
+            }
+
+            // 4. Product promo đã hết hạn / tạm dừng
+            if (existingPromotionCount < 10 && existingPromoCodes.Add("SALE_SEASON") && allProducts.Count >= 2)
+            {
+                var p = new Promotion
+                {
+                    PromotionCode = "SALE_SEASON",
+                    PromotionName = "Khuyến mãi Bánh Mùa Lễ Hội",
+                    PromotionType = PromotionType.Product,
+                    StartDate = today.AddDays(-60),
+                    EndDate = today.AddDays(-10),
+                    Description = "Chương trình ưu đãi 20% theo mùa đã kết thúc",
+                    Status = PromotionStatus.Inactive
+                };
+                context.Promotions.Add(p);
+                await context.SaveChangesAsync();
+                context.PromotionProducts.Add(new PromotionProduct
+                {
+                    PromotionID = p.PromotionID,
+                    ProductID = allProducts[1].ProductID,
+                    DiscountPercent = 20m,
+                    MaxDiscountAmount = 50000m
+                });
+                await context.SaveChangesAsync();
+                existingPromotionCount++;
+            }
+        }
+
+        // 9.6 Bổ sung Nhà cung cấp (Supplier) đạt tối thiểu 10 NCC + phân công SupplierProduct
+        var existingSupplierCount = await context.Suppliers.CountAsync();
+        if (existingSupplierCount < 10)
+        {
+            var existingSupplierNames = new HashSet<string>(
+                await context.Suppliers.Select(s => s.SupplierName).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            var supplierTemplates = new (string Name, string Phone, string Address, bool IsActive)[]
+            {
+                ("Công ty TNHH Bột Mì Đại Phong", "02837654321", "KCN Hiệp Phước, Nhà Bè, TP.HCM", true),
+                ("Công ty TNHH Bơ Sữa Anchor Việt Nam", "02838998877", "72 Lê Thánh Tôn, Quận 1, TP.HCM", true),
+                ("Công ty Cổ phần Đường Biên Hòa", "02513836199", "KCN Biên Hòa 1, Đồng Nai", true),
+                ("Công ty TNHH Trái Cây Tươi Đà Lạt Farm", "02633822456", "28 Hùng Vương, TP. Đà Lạt, Lâm Đồng", true),
+                ("Công ty TNHH Bao Bì Hộp Bánh Sài Gòn", "02838445566", "KCN Vĩnh Lộc, Bình Tân, TP.HCM", true),
+                ("Công ty TNHH Cacao & Chocolate Marou", "02838221100", "169 Calmette, Quận 1, TP.HCM", false),
+                ("Công ty TNHH Nguyên Liệu Làm Bánh Á Âu", "02839112233", "412 Nguyễn Thị Minh Khai, Quận 3, TP.HCM", false)
+            };
+
+            var addedSuppliers = false;
+            foreach (var item in supplierTemplates)
+            {
+                if (existingSupplierCount >= 10) break;
+                if (!existingSupplierNames.Add(item.Name)) continue;
+
+                context.Suppliers.Add(new Supplier
+                {
+                    SupplierName = item.Name,
+                    Phone = item.Phone,
+                    Address = item.Address,
+                    IsActive = item.IsActive
+                });
+                existingSupplierCount++;
+                addedSuppliers = true;
+            }
+
+            if (addedSuppliers)
+                await context.SaveChangesAsync();
+        }
+
+        // Đảm bảo mỗi sản phẩm đều có ít nhất 1 nhà cung cấp & giá nhập vốn (PurchasePrice)
+        var allSuppliers = await context.Suppliers.OrderBy(s => s.SupplierID).ToListAsync();
+        var activeSuppliers = allSuppliers.Where(s => s.IsActive).ToList();
+        if (activeSuppliers.Count > 0 && allProducts.Count > 0)
+        {
+            var existingLinks = new HashSet<(int SupplierId, int ProductId)>(
+                await context.SupplierProducts.Select(sp => new { sp.SupplierID, sp.ProductID })
+                    .ToListAsync()
+                    .ContinueWith(t => t.Result.Select(x => (x.SupplierID, x.ProductID))));
+
+            var addedLinks = false;
+            for (int i = 0; i < allProducts.Count; i++)
+            {
+                var prod = allProducts[i];
+                var sup = activeSuppliers[i % activeSuppliers.Count];
+                var costPrice = Math.Round(prod.Price * 0.58m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+                if (costPrice < 10000m) costPrice = 15000m;
+
+                if (existingLinks.Add((sup.SupplierID, prod.ProductID)))
+                {
+                    context.SupplierProducts.Add(new SupplierProduct
+                    {
+                        SupplierID = sup.SupplierID,
+                        ProductID = prod.ProductID,
+                        PurchasePrice = costPrice
+                    });
+                    addedLinks = true;
+                }
+            }
+
+            if (addedLinks)
+                await context.SaveChangesAsync();
+        }
+
+        // 9.7 Bổ sung Phiếu nhập kho (ImportReceipt) đạt tối thiểu 10 phiếu (rải đều các tháng + đủ 3 trạng thái)
+        var allEmployees = await context.Employees.OrderBy(e => e.EmployeeID).ToListAsync();
+        var existingReceiptCount = await context.ImportReceipts.CountAsync();
+        if (existingReceiptCount < 10 && activeSuppliers.Count > 0 && allEmployees.Count > 0 && allProducts.Count >= 4)
+        {
+            var receiptSchedules = new (int DaysAgo, string Status, string Note)[]
+            {
+                (155, ImportReceiptStatus.Completed, "Nhập lô bánh và nguyên liệu định kỳ đầu quý"),
+                (125, ImportReceiptStatus.Completed, "Nhập bổ sung bơ sữa và cốt bánh tháng trước"),
+                (95, ImportReceiptStatus.Completed, "Nhập hàng đợt cao điểm giữa quý"),
+                (68, ImportReceiptStatus.Completed, "Nhập bánh ngọt, mousse và nguyên liệu trang trí"),
+                (42, ImportReceiptStatus.Completed, "Nhập bổ sung tồn kho cuối tháng"),
+                (21, ImportReceiptStatus.Completed, "Nhập đợt hàng phục vụ đơn đặt tiệc"),
+                (6, ImportReceiptStatus.Completed, "Nhập hàng tươi đầu tuần"),
+                (2, ImportReceiptStatus.Pending, "Phiếu nhập hàng mới về, chờ Quản trị viên kiểm đếm và duyệt"),
+                (0, ImportReceiptStatus.Pending, "Phiếu nhập bổ sung các món sắp hết hàng trong ca trực"),
+                (15, ImportReceiptStatus.Cancelled, "Hủy phiếu do nhà cung cấp giao thiếu chứng từ kiểm định")
+            };
+
+            var needed = 10 - existingReceiptCount;
+            var addedReceipts = new List<ImportReceipt>();
+            for (int i = 0; i < needed && i < receiptSchedules.Length; i++)
+            {
+                var spec = receiptSchedules[i];
+                var sup = activeSuppliers[i % activeSuppliers.Count];
+                var emp = allEmployees[i % allEmployees.Count];
+                var p1 = allProducts[(i * 2) % allProducts.Count];
+                var p2 = allProducts[(i * 2 + 1) % allProducts.Count];
+
+                var u1 = Math.Round(p1.Price * 0.58m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+                var u2 = Math.Round(p2.Price * 0.58m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+                var q1 = 10 + (i % 4) * 5;
+                var q2 = 8 + (i % 3) * 4;
+                var sub1 = u1 * q1;
+                var sub2 = u2 * q2;
+
+                var receipt = new ImportReceipt
+                {
+                    SupplierID = sup.SupplierID,
+                    EmployeeID = emp.EmployeeID,
+                    ReceiptDate = today.AddDays(-spec.DaysAgo).AddHours(9 + (i % 6)),
+                    Note = spec.Note,
+                    Status = spec.Status,
+                    TotalAmount = sub1 + sub2
+                };
+
+                receipt.ImportReceiptDetails.Add(new ImportReceiptDetail
+                {
+                    ProductID = p1.ProductID,
+                    Quantity = q1,
+                    UnitPrice = u1,
+                    SubTotal = sub1
+                });
+
+                if (p2.ProductID != p1.ProductID)
+                {
+                    receipt.ImportReceiptDetails.Add(new ImportReceiptDetail
+                    {
+                        ProductID = p2.ProductID,
+                        Quantity = q2,
+                        UnitPrice = u2,
+                        SubTotal = sub2
+                    });
+                }
+                else
+                {
+                    receipt.TotalAmount = sub1;
+                }
+
+                addedReceipts.Add(receipt);
+            }
+
+            if (addedReceipts.Count > 0)
+            {
+                context.ImportReceipts.AddRange(addedReceipts);
+                await context.SaveChangesAsync();
+            }
+        }
+
+        // 9.8 Bổ sung Đơn hàng (Orders) đạt tối thiểu 20 đơn & rải đều 4 quý + 7 ngày gần nhất để biểu đồ thống kê không bị trống
+        var allCustomers = await context.Customers.OrderBy(c => c.CustomerID).ToListAsync();
+        var activeProducts = allProducts.Where(p => p.IsActive).ToList();
+        if (activeProducts.Count == 0) activeProducts = allProducts;
+
+        if (allCustomers.Count > 0 && activeProducts.Count >= 4)
+        {
+            var onlineCustomers = allCustomers.Where(c => c.AccountID != null).ToList();
+            if (onlineCustomers.Count == 0) onlineCustomers = allCustomers;
+            var posCustomers = allCustomers.Where(c => c.AccountID == null).ToList();
+            if (posCustomers.Count == 0) posCustomers = allCustomers;
+
+            Order BuildSampleOrder(
+                int seedIndex,
+                DateTime orderDate,
+                bool isPos,
+                string status,
+                string paymentMethod,
+                string? note = null,
+                decimal discountRate = 0m)
+            {
+                var cust = isPos
+                    ? posCustomers[seedIndex % posCustomers.Count]
+                    : onlineCustomers[seedIndex % onlineCustomers.Count];
+                var emp = (status == OrderStatus.Pending && !isPos)
+                    ? null
+                    : (allEmployees.Count > 0 ? allEmployees[seedIndex % allEmployees.Count] : null);
+
+                var p1 = activeProducts[(seedIndex * 3) % activeProducts.Count];
+                var p2 = activeProducts[(seedIndex * 3 + 2) % activeProducts.Count];
+                var q1 = 1 + (seedIndex % 2);
+                var q2 = 1 + ((seedIndex + 1) % 2);
+
+                var sub1 = p1.Price * q1;
+                var sub2 = p2.ProductID != p1.ProductID ? p2.Price * q2 : 0m;
+                var total = sub1 + sub2;
+                var discount = discountRate > 0m
+                    ? Math.Round(total * discountRate / 1000m, MidpointRounding.AwayFromZero) * 1000m
+                    : 0m;
+                var finalAmount = Math.Max(0m, total - discount);
+
+                var paymentStatus = status == OrderStatus.Completed
+                    || isPos
+                    || paymentMethod is PaymentMethod.BankTransfer or PaymentMethod.VNPAY or PaymentMethod.MoMo
+                    ? PaymentStatus.Paid
+                    : PaymentStatus.Unpaid;
+
+                var order = new Order
+                {
+                    CustomerID = cust.CustomerID,
+                    EmployeeID = emp?.EmployeeID,
+                    OrderDate = orderDate,
+                    TotalAmount = total,
+                    DiscountAmount = discount,
+                    FinalAmount = finalAmount,
+                    ReceiverName = cust.FullName,
+                    ReceiverPhone = cust.Phone,
+                    ShippingAddress = isPos
+                        ? "Nhận tại quầy BakerySystem"
+                        : (!string.IsNullOrWhiteSpace(cust.Address) ? cust.Address : "123 Lê Lợi, Quận 1, TP.HCM"),
+                    Note = note ?? (isPos ? $"Bán tại quầy cho khách {cust.FullName}" : "Giao bánh đúng giờ, bảo quản lạnh"),
+                    PaymentMethod = paymentMethod,
+                    PaymentStatus = paymentStatus,
+                    Status = status
+                };
+
+                order.OrderDetails.Add(new OrderDetail
+                {
+                    ProductID = p1.ProductID,
+                    Quantity = q1,
+                    UnitPrice = p1.Price,
+                    DiscountAmount = 0m,
+                    SubTotal = sub1
+                });
+
+                if (p2.ProductID != p1.ProductID)
+                {
+                    order.OrderDetails.Add(new OrderDetail
+                    {
+                        ProductID = p2.ProductID,
+                        Quantity = q2,
+                        UnitPrice = p2.Price,
+                        DiscountAmount = 0m,
+                        SubTotal = sub2
+                    });
+                }
+
+                return order;
+            }
+
+            var ordersToAdd = new List<Order>();
+            var existingOrderCount = await context.Orders.CountAsync();
+
+            // A. Nếu tổng số đơn < 20 (ví dụ DB mới), bù thêm cho đủ ít nhất 20 đơn rải đều từ đầu năm tới hôm nay
+            if (existingOrderCount < 20)
+            {
+                var baseSchedules = new (DateTime Date, bool IsPos, string Status, string Payment, decimal DiscountRate, string? Note)[]
+                {
+                    (new DateTime(today.Year, 1, 18, 10, 15, 0), true, OrderStatus.Completed, "Cash", 0m, "Mua bánh sáng tại quầy"),
+                    (new DateTime(today.Year, 2, 14, 15, 30, 0), false, OrderStatus.Completed, PaymentMethod.VNPAY, 0.10m, "Đơn quà tặng Valentine"),
+                    (new DateTime(today.Year, 3, 8, 11, 20, 0), false, OrderStatus.Completed, PaymentMethod.BankTransfer, 0.10m, "Đặt bánh chúc mừng 8/3"),
+                    (new DateTime(today.Year, 4, 20, 16, 45, 0), true, OrderStatus.Completed, "Cash", 0m, null),
+                    (new DateTime(today.Year, 5, 19, 14, 10, 0), false, OrderStatus.Completed, PaymentMethod.MoMo, 0.08m, "Giao giờ hành chính"),
+                    (new DateTime(today.Year, 6, 12, 9, 50, 0), true, OrderStatus.Completed, PaymentMethod.BankTransfer, 0m, null),
+                    (new DateTime(today.Year, 7, 22, 17, 20, 0), false, OrderStatus.Completed, PaymentMethod.COD, 0m, "Gọi trước khi giao 15 phút"),
+                    (new DateTime(today.Year, 8, 15, 13, 40, 0), true, OrderStatus.Completed, "Cash", 0.05m, null),
+                    (new DateTime(today.Year, 9, 25, 18, 5, 0), false, OrderStatus.Completed, PaymentMethod.VNPAY, 0.10m, "Bánh sinh nhật kèm nến"),
+                    (today.AddDays(-25).AddHours(11), false, OrderStatus.Completed, PaymentMethod.BankTransfer, 0m, null),
+                    (today.AddDays(-14).AddHours(15), true, OrderStatus.Completed, "Cash", 0m, null),
+                    (today.AddDays(-6).AddHours(10), true, OrderStatus.Completed, "Cash", 0m, null),
+                    (today.AddDays(-5).AddHours(14), false, OrderStatus.Completed, PaymentMethod.MoMo, 0.10m, null),
+                    (today.AddDays(-4).AddHours(16), false, OrderStatus.Completed, PaymentMethod.COD, 0m, null),
+                    (today.AddDays(-3).AddHours(11), true, OrderStatus.Completed, PaymentMethod.BankTransfer, 0m, null),
+                    (today.AddDays(-2).AddHours(17), false, OrderStatus.Completed, PaymentMethod.VNPAY, 0.08m, null),
+                    (today.AddDays(-1).AddHours(15), false, OrderStatus.Cancelled, PaymentMethod.COD, 0m, "Lý do từ chối/hủy: Khách thay đổi lịch nhận bánh"),
+                    (now.AddHours(-2), true, OrderStatus.Completed, "Cash", 0m, "Khách mua trực tiếp ca sáng"),
+                    (now.AddMinutes(-55), false, OrderStatus.Confirmed, PaymentMethod.BankTransfer, 0m, "Đang đóng gói chuẩn bị giao"),
+                    (now.AddMinutes(-20), false, OrderStatus.Pending, PaymentMethod.COD, 0m, "Giao trong buổi chiều giúp mình")
+                };
+
+                var neededOrders = 20 - existingOrderCount;
+                for (int i = 0; i < baseSchedules.Length && ordersToAdd.Count < neededOrders; i++)
+                {
+                    var s = baseSchedules[i];
+                    var orderDate = s.Date > now ? now.AddHours(-(i + 1)) : s.Date;
+                    ordersToAdd.Add(BuildSampleOrder(i + 1, orderDate, s.IsPos, s.Status, s.Payment, s.Note, s.DiscountRate));
+                }
+            }
+
+            // B. Đảm bảo mỗi quý đã qua trong năm hiện tại (Q1..Q4) đều có ít nhất 2 đơn Completed để biểu đồ Quý/Tháng không bị trống
+            var currentQuarter = (today.Month - 1) / 3 + 1;
+            var yearStart = new DateTime(today.Year, 1, 1);
+            var existingYearCompletedDates = await context.Orders
+                .AsNoTracking()
+                .Where(o => o.Status == OrderStatus.Completed && o.OrderDate >= yearStart && o.OrderDate <= now)
+                .Select(o => o.OrderDate)
+                .ToListAsync();
+
+            var combinedCompletedDates = existingYearCompletedDates
+                .Concat(ordersToAdd.Where(o => o.Status == OrderStatus.Completed).Select(o => o.OrderDate))
+                .ToList();
+
+            for (int q = 1; q <= currentQuarter; q++)
+            {
+                var qStartMonth = (q - 1) * 3 + 1;
+                var qEndMonth = q * 3;
+                var countInQuarter = combinedCompletedDates.Count(d => d.Year == today.Year && d.Month >= qStartMonth && d.Month <= qEndMonth);
+
+                for (int addIdx = countInQuarter; addIdx < 2; addIdx++)
+                {
+                    var targetMonth = Math.Min(today.Month, qStartMonth + addIdx);
+                    var maxDay = targetMonth == today.Month ? Math.Max(1, today.Day - 1) : 20;
+                    var targetDay = Math.Min(maxDay, 8 + addIdx * 10);
+                    var targetDate = new DateTime(today.Year, targetMonth, targetDay, 10 + addIdx * 4, 30, 0);
+                    if (targetDate > now) targetDate = now.AddHours(-2);
+
+                    var isPos = addIdx % 2 == 0;
+                    var pay = isPos ? "Cash" : (q % 2 == 0 ? PaymentMethod.VNPAY : PaymentMethod.BankTransfer);
+                    var ord = BuildSampleOrder(q * 10 + addIdx, targetDate, isPos, OrderStatus.Completed, pay, null, addIdx == 1 ? 0.08m : 0m);
+                    ordersToAdd.Add(ord);
+                    combinedCompletedDates.Add(targetDate);
+                }
+            }
+
+            // C. Đảm bảo trong 7 ngày gần nhất có ít nhất 3 đơn Completed để biểu đồ 7 ngày trên Dashboard luôn có dữ liệu
+            var sevenDaysAgo = today.AddDays(-6);
+            var recentCompletedCount = combinedCompletedDates.Count(d => d.Date >= sevenDaysAgo && d.Date <= today);
+            for (int r = recentCompletedCount; r < 3; r++)
+            {
+                var targetDate = today.AddDays(-(r * 2 + 1)).AddHours(11 + r * 2);
+                if (targetDate > now) targetDate = now.AddHours(-1);
+                var isPos = r % 2 == 0;
+                var pay = isPos ? "Cash" : PaymentMethod.MoMo;
+                ordersToAdd.Add(BuildSampleOrder(50 + r, targetDate, isPos, OrderStatus.Completed, pay, null, r == 1 ? 0.10m : 0m));
+            }
+
+            if (ordersToAdd.Count > 0)
+            {
+                context.Orders.AddRange(ordersToAdd);
+                await context.SaveChangesAsync();
+            }
+        }
     }
 }

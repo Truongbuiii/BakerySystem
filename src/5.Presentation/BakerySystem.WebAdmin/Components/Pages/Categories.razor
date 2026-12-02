@@ -136,7 +136,7 @@
     else
     {
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; margin-top: 1.5rem;">
-    @foreach (var cat in FilteredCategories)
+    @foreach (var cat in PagedCategories)
     {
         <div style="background: #ffffff; border-radius: 16px; padding: 14px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
             <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;">
@@ -174,6 +174,12 @@
         </div>
     }
 </div>
+        <PaginationBar CurrentPage="@currentPage"
+                       PageSize="@PageSize"
+                       TotalItems="@FilteredCategoryList.Count"
+                       ItemLabel="loại"
+                       Rounded="true"
+                       OnPageChanged="p => currentPage = p" />
     }
 </div>
 
@@ -629,9 +635,24 @@
     private bool isSubmitting = false;
 
     // Data lists & filters
+    private const int PageSize = 9;
+    private int currentPage = 1;
     private List<CategoryDto> categories = new();
     private string searchTerm = string.Empty;
     private string statusFilter = "all"; // "all" | "active" | "inactive"
+
+    private List<CategoryDto> FilteredCategoryList => FilteredCategories.ToList();
+
+    private IEnumerable<CategoryDto> PagedCategories
+    {
+        get
+        {
+            var list = FilteredCategoryList;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(list.Count / (double)PageSize));
+            var safePage = Math.Clamp(currentPage, 1, totalPages);
+            return list.Skip((safePage - 1) * PageSize).Take(PageSize);
+        }
+    }
 
     // Alert feedback
     private string? alertMessage = null;

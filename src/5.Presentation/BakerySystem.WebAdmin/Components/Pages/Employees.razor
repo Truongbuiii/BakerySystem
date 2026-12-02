@@ -70,7 +70,7 @@
                 <table id="employees-table" class="bakery-table w-full text-sm">
                     <thead><tr><th class="text-left">Nhân viên</th><th class="text-left">Quyền truy cập</th><th class="text-left">Trạng thái</th></tr></thead>
                     <tbody>
-                    @foreach(var e in FilteredStaff)
+                    @foreach(var e in PagedStaff)
                     {
                         <tr class="bakery-row-clickable @(selectedEmployee?.EmployeeID == e.EmployeeID ? "bakery-row-selected" : "")" @onclick="() => SelectEmployee(e)">
                             <td class="font-semibold">@e.FullName</td>
@@ -81,6 +81,11 @@
                     </tbody>
                 </table>
             </div>
+            <PaginationBar CurrentPage="@currentPage"
+                           PageSize="@PageSize"
+                           TotalItems="@FilteredStaffList.Count"
+                           ItemLabel="nhân viên"
+                           OnPageChanged="p => currentPage = p" />
         }
     </div>
     <div class="bakery-split-detail">
@@ -131,6 +136,8 @@
     </tbody></table><div class="admin-print-footer"><span>Không hiển thị thông tin mật khẩu.</span><span>Người lập: ____________________</span></div>
 </div>
 
-@code { List<Employee> staff=[];EmployeeInput form=new();Employee? selectedEmployee;bool formOpen;bool lockConfirmationOpen;bool isImportModalOpen;string? importMessage;bool importSucceeded;string editingOriginalStatus="Active";string? message;string searchTerm="";string roleFilter="";string accountStatusFilter="";
+@code { const int PageSize=10;int currentPage=1;List<Employee> staff=[];EmployeeInput form=new();Employee? selectedEmployee;bool formOpen;bool lockConfirmationOpen;bool isImportModalOpen;string? importMessage;bool importSucceeded;string editingOriginalStatus="Active";string? message;string searchTerm="";string roleFilter="";string accountStatusFilter="";
 IEnumerable<Employee> FilteredStaff=>staff.Where(e=>(string.IsNullOrWhiteSpace(roleFilter)||e.Account?.Role==roleFilter)&&(string.IsNullOrWhiteSpace(accountStatusFilter)||e.Account?.Status==accountStatusFilter)&&(string.IsNullOrWhiteSpace(searchTerm)||$"{e.FullName} {e.Phone} {e.Account?.Username}".Contains(searchTerm.Trim(),StringComparison.OrdinalIgnoreCase)));
+List<Employee> FilteredStaffList=>FilteredStaff.ToList();
+IEnumerable<Employee> PagedStaff{get{var list=FilteredStaffList;var totalPages=Math.Max(1,(int)Math.Ceiling(list.Count/(double)PageSize));var safePage=Math.Clamp(currentPage,1,totalPages);return list.Skip((safePage-1)*PageSize).Take(PageSize);}}
 protected override async Task OnInitializedAsync()=>await Load();async Task Load(){staff=await EmployeeManager.GetAllAsync();if(selectedEmployee is not null)selectedEmployee=staff.FirstOrDefault(e=>e.EmployeeID==selectedEmployee.EmployeeID);}void CloseImportModal(){isImportModalOpen=false;importMessage=null;}async Task DownloadEmployeeTemplate(){const string csv="Họ tên,Số điện thoại,Quyền,Tên đăng nhập,Mật khẩu\r\nLê Hoàng Nam,0901234567,Employee,namlh,123456\r\nPhạm Thu Hà,0907654321,Employee,hapt,123456";await JS.InvokeVoidAsync("bakeryExcel.downloadTemplate","Mau_Nhap_Nhan_Su_Bakery",csv);}async Task HandleEmployeeImport(InputFileChangeEventArgs args){if(args.File is null)return;try{var rows=await ExcelSheetReader.ReadRowsAsync(args.File,maxAllowedSize:5*1024*1024);var imported=0;var lineNumber=0;foreach(var cols in rows){lineNumber++;if(lineNumber==1&&cols.Length>0&&(cols[0].Contains("Họ tên",StringComparison.OrdinalIgnoreCase)||cols[0].Contains("FullName",StringComparison.OrdinalIgnoreCase)))continue;if(cols.Length<5||string.IsNullOrWhiteSpace(cols[0])||string.IsNullOrWhiteSpace(cols[3]))throw new InvalidOperationException($"Dòng {lineNumber} thiếu thông tin (cần 5 cột: Họ tên, Số điện thoại, Quyền, Tên đăng nhập, Mật khẩu).");var roleRaw=cols[2].Trim();var role=roleRaw.Equals("Admin",StringComparison.OrdinalIgnoreCase)||roleRaw.Contains("Quản trị",StringComparison.OrdinalIgnoreCase)?AccountRole.Admin:AccountRole.Employee;await EmployeeManager.SaveAsync(new EmployeeInput{FullName=cols[0].Trim(),Phone=cols[1].Trim(),Role=role,Username=cols[3].Trim(),Password=cols[4].Trim(),Status=AccountStatus.Active});imported++;}await Load();importMessage=$"Đã đọc và nhập thành công {imported} nhân viên từ file Excel.";importSucceeded=true;}catch(Exception ex){importMessage="Lỗi đọc file Excel: "+ex.Message;importSucceeded=false;}}async Task PrintEmployeesToPdf()=>await JS.InvokeVoidAsync("bakeryPdf.printReportToPdf","Danh_Sach_Nhan_Su_BakerySystem","print-employees");void ResetSearch(){searchTerm="";roleFilter="";accountStatusFilter="";}void SelectEmployee(Employee e)=>selectedEmployee=e;void NewEmployee(){form=new();message=null;editingOriginalStatus="Active";formOpen=true;}void Edit(Employee e){selectedEmployee=e;form=new(){EmployeeID=e.EmployeeID,FullName=e.FullName,Phone=e.Phone,Role=e.Account?.Role==AccountRole.Admin?AccountRole.Admin:AccountRole.Employee,Username=e.Account?.Username??"",Status=e.Account?.Status??"Active"};editingOriginalStatus=e.Account?.Status??"Active";message=null;formOpen=true;}void CloseForm(){formOpen=false;lockConfirmationOpen=false;}async Task RequestSave(){if(form.EmployeeID!=0&&editingOriginalStatus=="Active"&&form.Status=="Inactive"){lockConfirmationOpen=true;return;}await Save();}void CancelLockConfirmation()=>lockConfirmationOpen=false;async Task ConfirmLock(){lockConfirmationOpen=false;await Save();}async Task Save(){try{await EmployeeManager.SaveAsync(form);formOpen=false;message=null;await Load();}catch(Exception ex){message=ex.Message;}} static string RoleLabel(string? role)=>role switch{"Admin"=>"Quản trị viên (Admin)",_=>"Nhân viên bán hàng"}; }

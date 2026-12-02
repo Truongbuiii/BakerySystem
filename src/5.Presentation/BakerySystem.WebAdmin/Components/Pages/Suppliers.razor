@@ -121,7 +121,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var supplier in FilteredSuppliers)
+                        @foreach (var supplier in PagedSuppliers)
                         {
                             <tr class="bakery-row-clickable @(selectedSupplier?.SupplierID == supplier.SupplierID ? "bakery-row-selected" : "")"
                                 @onclick="() => SelectSupplier(supplier)">
@@ -141,6 +141,11 @@
                     </tbody>
                 </table>
             </div>
+            <PaginationBar CurrentPage="@currentPage"
+                           PageSize="@PageSize"
+                           TotalItems="@FilteredSupplierList.Count"
+                           ItemLabel="nhà cung cấp"
+                           OnPageChanged="p => currentPage = p" />
         }
     </div>
 
@@ -618,11 +623,28 @@
          $"{s.SupplierCode} {s.SupplierName} {s.Phone} {s.Address} {string.Join(" ", s.SupplierProducts.Select(sp => sp.Product?.ProductName))}"
              .Contains(searchTerm.Trim(), StringComparison.OrdinalIgnoreCase)));
 
+    private const int PageSize = 10;
+    private int currentPage = 1;
+
+    private List<Supplier> FilteredSupplierList => FilteredSuppliers.ToList();
+
+    private IEnumerable<Supplier> PagedSuppliers
+    {
+        get
+        {
+            var list = FilteredSupplierList;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(list.Count / (double)PageSize));
+            var safePage = Math.Clamp(currentPage, 1, totalPages);
+            return list.Skip((safePage - 1) * PageSize).Take(PageSize);
+        }
+    }
+
     private void ResetSearch()
     {
         searchTerm = string.Empty;
         statusFilter = "all";
         productFilterId = 0;
+        currentPage = 1;
     }
 
     protected override async Task OnInitializedAsync() => await Load();
