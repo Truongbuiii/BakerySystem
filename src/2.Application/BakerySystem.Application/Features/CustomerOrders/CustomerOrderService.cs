@@ -187,6 +187,18 @@ public sealed class CustomerOrderService(IBakeryDbContext db)
                 throw new InvalidOperationException("Mã khuyến mãi không còn hiệu lực hoặc đã hết lượt sử dụng.");
             }
 
+            if (promotion.PromotionInvoice is { MinCustomerTotalSpent: > 0 } customerCondition)
+            {
+                var customerTotalSpent = await db.Orders.AsNoTracking()
+                    .Where(o => o.CustomerID == customer.CustomerID && o.Status != OrderStatus.Cancelled)
+                    .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
+                if (customerTotalSpent < customerCondition.MinCustomerTotalSpent.Value)
+                {
+                    throw new InvalidOperationException(
+                        $"Mã {promotion.PromotionCode} chỉ áp dụng cho khách hàng có tổng chi tiêu tích lũy từ {customerCondition.MinCustomerTotalSpent.Value:N0} đ (hiện tại bạn đã mua {customerTotalSpent:N0} đ).");
+                }
+            }
+
             if (promotion.PromotionInvoice is { } invoiceCondition && totalAmount >= invoiceCondition.MinOrderAmount)
             {
                 decimal invoiceDiscount;

@@ -227,7 +227,7 @@ else
                                     }
                                     else
                                     {
-                                        <span>Đơn từ <strong>@invoiceRule.MinOrderAmount.ToString("N0") đ</strong> được giảm <strong>@invoiceRule.DiscountPercent:N0%</strong></span>
+                                        <span>Đơn từ <strong>@invoiceRule.MinOrderAmount.ToString("N0") đ</strong> được giảm <strong>@invoiceRule.DiscountPercent.ToString("0.##")%</strong></span>
                                         @if (invoiceRule.MaxDiscountAmount is > 0)
                                         {
                                             <span> (Giảm tối đa: <strong>@invoiceRule.MaxDiscountAmount.Value.ToString("N0") đ</strong>)</span>
@@ -236,6 +236,21 @@ else
                                 </div>
                             </div>
                         </div>
+
+                        @if (invoiceRule.MinCustomerTotalSpent is > 0)
+                        {
+                            <div class="promotion-rule-item">
+                                <div class="promotion-rule-icon" style="background: #fffbeb; color: #d97706;">
+                                    <iconify-icon icon="solar:crown-bold"></iconify-icon>
+                                </div>
+                                <div class="promotion-rule-content">
+                                    <div class="promotion-rule-label">Điều kiện khách hàng thân thiết</div>
+                                    <div class="promotion-rule-val text-xs">
+                                        Áp dụng cho khách hàng có tổng chi tiêu tích lũy từ <strong>@invoiceRule.MinCustomerTotalSpent.Value.ToString("N0") đ</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        }
 
                         @if (invoiceRule.UsageLimit is > 0)
                         {
@@ -270,7 +285,7 @@ else
                                     }
                                     else
                                     {
-                                        <span>Đơn từ <strong>@tierRule.MinOrderAmount.ToString("N0") đ</strong> được giảm <strong>@tierRule.DiscountPercent:N0%</strong></span>
+                                        <span>Đơn từ <strong>@tierRule.MinOrderAmount.ToString("N0") đ</strong> được giảm <strong>@tierRule.DiscountPercent.ToString("0.##")%</strong></span>
                                         @if (tierRule.MaxDiscountAmount is > 0)
                                         {
                                             <span> (Giảm tối đa: <strong>@tierRule.MaxDiscountAmount.Value.ToString("N0") đ</strong>)</span>
@@ -284,7 +299,7 @@ else
                     <!-- Điều kiện sản phẩm -->
                     @if (promotion.PromotionProducts.Count > 0)
                     {
-                        var productRule = promotion.PromotionProducts.First();
+                        var distinctPcts = promotion.PromotionProducts.Select(p => p.DiscountPercent).Distinct().OrderBy(x => x).ToList();
                         <div class="promotion-rule-item">
                             <div class="promotion-rule-icon" style="background: #fdf2f8; color: #db2777;">
                                 <iconify-icon icon="solar:cup-star-bold"></iconify-icon>
@@ -292,17 +307,20 @@ else
                             <div class="promotion-rule-content">
                                 <div class="promotion-rule-label">Áp dụng cho @promotion.PromotionProducts.Count món bánh</div>
                                 <div class="promotion-rule-val text-xs mb-2">
-                                    Giảm <strong>@productRule.DiscountPercent:N0%</strong>
-                                    @if (productRule.MaxDiscountAmount is > 0)
+                                    @if (distinctPcts.Count == 1)
                                     {
-                                        <span> (Tối đa: <strong>@productRule.MaxDiscountAmount.Value.ToString("N0") đ</strong>/món)</span>
+                                        <span>Giảm <strong>@distinctPcts[0].ToString("0.##")%</strong></span>
+                                    }
+                                    else
+                                    {
+                                        <span>Giảm từ <strong>@distinctPcts.First().ToString("0.##")% – @distinctPcts.Last().ToString("0.##")%</strong> tùy từng món</span>
                                     }
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
                                     @foreach (var item in promotion.PromotionProducts.OrderBy(i => i.Product?.ProductName).Take(8))
                                     {
                                         <span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-medium border border-slate-200 dark:border-slate-700">
-                                            @(item.Product?.ProductName ?? $"Món #{item.ProductID}")
+                                            @(item.Product?.ProductName ?? $"Món #{item.ProductID}") <strong class="text-emerald-600">(-@item.DiscountPercent.ToString("0.##")%)</strong>
                                         </span>
                                     }
                                     @if (promotion.PromotionProducts.Count > 8)
@@ -385,6 +403,7 @@ else
                                 <th style="width: 110px;">Mã Đơn</th>
                                 <th>Khách Hàng</th>
                                 <th style="width: 140px;">Thời Gian</th>
+                                <th class="text-right" style="width: 120px;">Chưa Giảm</th>
                                 <th class="text-right" style="width: 120px;">Tiền Giảm</th>
                                 <th class="text-right" style="width: 130px;">Khách Trả</th>
                             </tr>
@@ -393,7 +412,7 @@ else
                             @if (ordersUsing.Count == 0)
                             {
                                 <tr>
-                                    <td colspan="5" class="py-12 text-center text-slate-400">
+                                    <td colspan="6" class="py-12 text-center text-slate-400">
                                         <iconify-icon icon="solar:inbox-line-linear" style="font-size: 2rem; color: #cbd5e1;"></iconify-icon>
                                         <div class="mt-2 text-xs">Chưa có đơn hàng nào áp dụng mã khuyến mãi này.</div>
                                     </td>
@@ -422,6 +441,9 @@ else
                                         </td>
                                         <td class="text-slate-500 text-[11px]">
                                             @order.OrderDate.ToString("dd/MM/yyyy HH:mm")
+                                        </td>
+                                        <td class="text-right text-slate-500 line-through">
+                                            @order.TotalAmount.ToString("N0") đ
                                         </td>
                                         <td class="text-right font-bold text-emerald-600 dark:text-emerald-400">
                                             -@order.DiscountAmount.ToString("N0") đ
@@ -488,6 +510,9 @@ else
     private string GetPromotionTypeText()
     {
         if (promotion is null) return string.Empty;
+        if (string.Equals(promotion.PromotionType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase)
+            || promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0)
+            return promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0 ? "Voucher khách hàng" : "Voucher tự do";
         if (promotion.PromotionInvoice is not null && promotion.PromotionProducts.Count > 0)
             return "Hóa đơn + Món bánh";
         if (promotion.PromotionInvoice is not null)
@@ -495,7 +520,7 @@ else
         if (promotion.PromotionOrderTier is not null)
             return "Theo ngưỡng hóa đơn";
         if (promotion.PromotionProducts.Count > 0)
-            return "Theo món bánh";
+            return "Chương trình món bánh";
         return "Điều kiện chung";
     }
 
@@ -516,6 +541,9 @@ else
         }
         if (promotion.PromotionProducts.Count > 0)
         {
+            var distinctPcts = promotion.PromotionProducts.Select(x => x.DiscountPercent).Distinct().OrderBy(x => x).ToList();
+            if (distinctPcts.Count > 1)
+                return $"GIẢM {distinctPcts.First():0.##}% – {distinctPcts.Last():0.##}%";
             var p = promotion.PromotionProducts.First();
             if (p.DiscountAmount is > 0)
                 return $"GIẢM {p.DiscountAmount.Value:N0} đ";
@@ -530,6 +558,11 @@ else
         var parts = new List<string>();
         if (promotion.PromotionInvoice is { } inv)
         {
+            if (inv.MinCustomerTotalSpent is > 0)
+                parts.Add($"Khách đã mua từ {inv.MinCustomerTotalSpent.Value:N0} đ");
+            else if (string.Equals(promotion.PromotionType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase))
+                parts.Add("Voucher tự do cho khách hàng");
+
             if (inv.MinOrderAmount > 0)
                 parts.Add($"Đơn từ {inv.MinOrderAmount:N0} đ");
             else

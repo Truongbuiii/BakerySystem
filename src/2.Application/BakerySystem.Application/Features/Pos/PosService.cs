@@ -94,6 +94,11 @@ public sealed class PosService(IBakeryDbContext db)
             .FirstOrDefaultAsync(p => p.PromotionCode.ToUpper() == code.Trim().ToUpper()
                 && p.Status == PromotionStatus.Active, ct);
 
+    public async Task<decimal> GetCustomerTotalSpentAsync(int customerId, CancellationToken ct = default) =>
+        await db.Orders.AsNoTracking()
+            .Where(o => o.CustomerID == customerId && o.Status != OrderStatus.Cancelled)
+            .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
+
     public async Task<int?> GetEmployeeIdByUsernameAsync(string? username, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(username))

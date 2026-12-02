@@ -71,7 +71,8 @@ public static class PromotionStatus
 
 public static class PromotionType
 {
-    public const string Product = "Product";         // 1. Giảm trực tiếp theo món bánh (PromotionProduct)
+    public const string Product = "Product";         // 1. Chương trình giảm trực tiếp theo từng món bánh (PromotionProduct)
     public const string OrderTier = "OrderTier";     // 2. Giảm tự động theo mức tiền hóa đơn đạt được (PromotionOrderTier)
-    public const string Invoice = "Invoice";         // 3. Giảm theo mã Voucher hóa đơn (PromotionInvoice)
+    public const string Invoice = "Invoice";         // 3. Voucher theo tổng hóa đơn (PromotionInvoice)
+    public const string Customer = "Customer";       // 4. Voucher khách hàng / tự do theo tổng chi tiêu tích lũy
 }

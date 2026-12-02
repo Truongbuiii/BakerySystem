@@ -908,6 +908,22 @@
 
         if (promo.PromotionInvoice is { } invoice)
         {
+            if (invoice.MinCustomerTotalSpent is > 0)
+            {
+                if (selectedCustomer is null)
+                {
+                    voucherMessage = $"Voucher {promo.PromotionCode} chỉ áp dụng cho khách hàng thành viên có tổng chi tiêu từ {invoice.MinCustomerTotalSpent.Value:N0}đ. Vui lòng chọn khách hàng trước.";
+                    return;
+                }
+
+                var spent = await PosService.GetCustomerTotalSpentAsync(selectedCustomer.CustomerID);
+                if (spent < invoice.MinCustomerTotalSpent.Value)
+                {
+                    voucherMessage = $"Voucher {promo.PromotionCode} yêu cầu khách hàng đã mua từ {invoice.MinCustomerTotalSpent.Value:N0}đ (hiện tại {selectedCustomer.FullName} mới mua {spent:N0}đ).";
+                    return;
+                }
+            }
+
             if (totalAmount < invoice.MinOrderAmount)
             {
                 var missing = invoice.MinOrderAmount - totalAmount;

@@ -8,6 +8,7 @@ public class PromotionInvoice
     public decimal DiscountPercent { get; set; }     // % giảm giá
     public decimal? DiscountAmount { get; set; }     // Hoặc số tiền giảm cố định (VNĐ)
     public decimal? MaxDiscountAmount { get; set; }  // Mức giảm tối đa (VNĐ)
+    public decimal? MinCustomerTotalSpent { get; set; } // Tổng chi tiêu tích lũy tối thiểu của khách (VD: 2,000,000 đ)
     public int? UsageLimit { get; set; }             // Giới hạn lượt sử dụng mã
     public int UsedCount { get; set; } = 0;          // Số lượt đã áp dụng mã
 

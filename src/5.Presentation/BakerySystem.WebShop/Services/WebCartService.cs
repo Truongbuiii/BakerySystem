@@ -120,25 +120,30 @@ public sealed class WebCartService
             var parts = new List<string>();
             if (AppliedPromotion.PromotionInvoice is { } inv)
             {
+                var customerReq = inv.MinCustomerTotalSpent is > 0
+                    ? $"khách đã mua từ {inv.MinCustomerTotalSpent.Value:N0}đ, "
+                    : string.Empty;
                 if (inv.DiscountAmount is > 0)
                 {
-                    parts.Add($"giảm {inv.DiscountAmount.Value:N0}đ đơn từ {inv.MinOrderAmount:N0}đ");
+                    parts.Add($"{customerReq}giảm {inv.DiscountAmount.Value:N0}đ đơn từ {inv.MinOrderAmount:N0}đ");
                 }
                 else
                 {
                     var cap = inv.MaxDiscountAmount is > 0 ? $" (tối đa {inv.MaxDiscountAmount.Value:N0}đ)" : string.Empty;
-                    parts.Add($"giảm {inv.DiscountPercent:0.##}% đơn từ {inv.MinOrderAmount:N0}đ{cap}");
+                    parts.Add($"{customerReq}giảm {inv.DiscountPercent:0.##}% đơn từ {inv.MinOrderAmount:N0}đ{cap}");
                 }
             }
 
             if (AppliedPromotion.PromotionProducts.Count > 0)
             {
+                var distinctPcts = AppliedPromotion.PromotionProducts.Select(p => p.DiscountPercent).Distinct().OrderBy(x => x).ToList();
+                var pctText = distinctPcts.Count == 1
+                    ? $"{distinctPcts[0]:0.##}%"
+                    : $"{distinctPcts.First():0.##}% – {distinctPcts.Last():0.##}%";
                 var names = string.Join(", ", AppliedPromotion.PromotionProducts
                     .Select(p => p.Product?.ProductName)
                     .Where(n => !string.IsNullOrWhiteSpace(n)));
-                var first = AppliedPromotion.PromotionProducts.First();
-                var cap = first.MaxDiscountAmount is > 0 ? $" (tối đa {first.MaxDiscountAmount.Value:N0}đ)" : string.Empty;
-                parts.Add($"giảm {first.DiscountPercent:0.##}% cho {(string.IsNullOrWhiteSpace(names) ? "sản phẩm áp dụng" : names)}{cap}");
+                parts.Add($"giảm {pctText} cho {(string.IsNullOrWhiteSpace(names) ? "sản phẩm áp dụng" : names)}");
             }
 
             return string.Join("; ", parts);

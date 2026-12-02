@@ -149,6 +149,7 @@ public class PromotionInvoiceConfiguration : IEntityTypeConfiguration<PromotionI
         builder.Property(pi => pi.DiscountPercent).HasPrecision(5, 2).IsRequired();
         builder.Property(pi => pi.DiscountAmount).HasPrecision(18, 2);
         builder.Property(pi => pi.MaxDiscountAmount).HasPrecision(18, 2);
+        builder.Property(pi => pi.MinCustomerTotalSpent).HasPrecision(18, 2);
         builder.Property(pi => pi.UsageLimit);
         builder.Property(pi => pi.UsedCount).HasDefaultValue(0);
 

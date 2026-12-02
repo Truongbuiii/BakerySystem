@@ -109,6 +109,11 @@ public static class BakeryDataSeeder
                 END;
 
                 -- 3. Đảm bảo bảng PromotionOrderTier tồn tại
+                IF COL_LENGTH(N'[PromotionInvoice]', N'MinCustomerTotalSpent') IS NULL
+                BEGIN
+                    ALTER TABLE [PromotionInvoice] ADD [MinCustomerTotalSpent] decimal(18,2) NULL;
+                END;
+
                 IF OBJECT_ID(N'[PromotionOrderTier]') IS NULL
                 BEGIN
                     CREATE TABLE [PromotionOrderTier] (

@@ -425,6 +425,8 @@ public sealed class InventoryService(IBakeryDbContext db)
     public Task<List<Category>> GetCategoriesAsync(CancellationToken ct = default) => db.Categories.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.CategoryName).ToListAsync(ct);
 }
 
+public sealed record PromotionProductRule(int ProductID, decimal DiscountPercent, decimal? MaxDiscountAmount);
+
 public sealed class PromotionService(IBakeryDbContext db)
 {
     public Task<List<Promotion>> GetAsync(CancellationToken ct = default) => db.Promotions.AsNoTracking()
@@ -454,46 +456,55 @@ public sealed class PromotionService(IBakeryDbContext db)
         decimal invoicePercent,
         decimal minimum,
         decimal? invoiceCap,
-        IReadOnlyCollection<int> productIds,
-        decimal productPercent,
-        decimal? productCap,
+        IReadOnlyCollection<PromotionProductRule> productRules,
         int? usageLimit = null,
         decimal? invoiceDiscountAmount = null,
+        bool isCustomerVoucher = false,
+        decimal? minCustomerTotalSpent = null,
         CancellationToken ct = default)
     {
         campaign.PromotionCode = campaign.PromotionCode.Trim().ToUpperInvariant();
         if (campaign.PromotionCode.Length == 0 || campaign.StartDate.Date > campaign.EndDate.Date)
             throw new InvalidOperationException("Vui lòng nhập mã khuyến mãi hợp lệ và ngày bắt đầu không lớn hơn ngày kết thúc.");
 
-        var hasValidInvoice = useInvoiceCondition && (
+        var normalizedRules = productRules
+            .GroupBy(r => r.ProductID)
+            .Select(g => g.Last())
+            .ToList();
+
+        var hasValidInvoice = (useInvoiceCondition || isCustomerVoucher) && (
             (invoiceDiscountAmount is > 0 && minimum >= 0) ||
             (invoicePercent > 0 && invoicePercent <= 100 && minimum >= 0 && invoiceCap is > 0)
         );
-        var hasValidProduct = useProductCondition && (
-            productIds.Count > 0 && productPercent > 0 && productPercent <= 100 && productCap is > 0
-        );
+        var hasValidProduct = useProductCondition && normalizedRules.Count > 0 &&
+            normalizedRules.All(r => r.DiscountPercent > 0 && r.DiscountPercent <= 100 && r.MaxDiscountAmount is > 0);
 
         if (!hasValidInvoice && !hasValidProduct)
-            throw new InvalidOperationException("Vui lòng chọn điều kiện áp dụng hợp lệ: tỷ lệ phần trăm (1-100%), số tiền giảm hoặc mức giảm tối đa phải lớn hơn 0.");
+            throw new InvalidOperationException("Vui lòng cấu hình điều kiện hợp lệ: tỷ lệ giảm (1-100%), số tiền giảm và mức giảm tối đa phải lớn hơn 0.");
+
+        if (isCustomerVoucher && minCustomerTotalSpent is < 0)
+            throw new InvalidOperationException("Tổng chi tiêu tích lũy tối thiểu của khách hàng không được âm.");
 
         if (useProductCondition)
         {
-            var selectedIds = productIds.Distinct().ToArray();
+            var selectedIds = normalizedRules.Select(r => r.ProductID).ToArray();
             var activeProductCount = await db.Products
                 .CountAsync(p => selectedIds.Contains(p.ProductID) && p.IsActive, ct);
             if (activeProductCount != selectedIds.Length)
                 throw new InvalidOperationException("Một số sản phẩm đã chọn không tồn tại hoặc đã ngừng kinh doanh.");
         }
         if (await db.Promotions.AnyAsync(p => p.PromotionCode == campaign.PromotionCode, ct)) throw new InvalidOperationException("Mã chương trình đã tồn tại.");
-        campaign.PromotionType = (useInvoiceCondition, useProductCondition) switch
-        {
-            (true, true) => "InvoiceProduct",
-            (true, false) => "Invoice",
-            _ => "Product"
-        };
+        campaign.PromotionType = isCustomerVoucher
+            ? PromotionType.Customer
+            : (useInvoiceCondition, useProductCondition) switch
+            {
+                (true, true) => "InvoiceProduct",
+                (true, false) => PromotionType.Invoice,
+                _ => PromotionType.Product
+            };
         campaign.Status = PromotionStatus.Active;
         db.Promotions.Add(campaign);
-        if (useInvoiceCondition)
+        if (useInvoiceCondition || isCustomerVoucher)
             campaign.PromotionInvoice = new PromotionInvoice
             {
                 Promotion = campaign,
@@ -502,16 +513,17 @@ public sealed class PromotionService(IBakeryDbContext db)
                 DiscountAmount = invoiceDiscountAmount is > 0 ? invoiceDiscountAmount : null,
                 MinOrderAmount = minimum,
                 MaxDiscountAmount = invoiceDiscountAmount is > 0 ? null : invoiceCap,
+                MinCustomerTotalSpent = isCustomerVoucher && minCustomerTotalSpent is > 0 ? minCustomerTotalSpent : null,
                 UsageLimit = usageLimit
             };
         if (useProductCondition)
-            foreach (var productId in productIds.Distinct())
+            foreach (var rule in normalizedRules)
                 campaign.PromotionProducts.Add(new PromotionProduct
                 {
                     Promotion = campaign,
-                    ProductID = productId,
-                    DiscountPercent = productPercent,
-                    MaxDiscountAmount = productCap
+                    ProductID = rule.ProductID,
+                    DiscountPercent = rule.DiscountPercent,
+                    MaxDiscountAmount = rule.MaxDiscountAmount
                 });
         await db.SaveChangesAsync(ct);
     }
@@ -570,12 +582,12 @@ public sealed class PromotionService(IBakeryDbContext db)
         decimal invoicePercent,
         decimal minimum,
         decimal? invoiceCap,
-        IReadOnlyCollection<int> productIds,
-        decimal productPercent,
-        decimal? productCap,
+        IReadOnlyCollection<PromotionProductRule> productRules,
         bool hasBeenUsed,
         int? usageLimit = null,
         decimal? invoiceDiscountAmount = null,
+        bool isCustomerVoucher = false,
+        decimal? minCustomerTotalSpent = null,
         CancellationToken ct = default)
     {
         var current = await db.Promotions
@@ -598,20 +610,27 @@ public sealed class PromotionService(IBakeryDbContext db)
 
         if (!hasBeenUsed)
         {
-            var hasValidInvoice = useInvoiceCondition && (
+            var normalizedRules = productRules
+                .GroupBy(r => r.ProductID)
+                .Select(g => g.Last())
+                .ToList();
+
+            var hasValidInvoice = (useInvoiceCondition || isCustomerVoucher) && (
                 (invoiceDiscountAmount is > 0 && minimum >= 0) ||
                 (invoicePercent > 0 && invoicePercent <= 100 && minimum >= 0 && invoiceCap is > 0)
             );
-            var hasValidProduct = useProductCondition && (
-                productIds.Count > 0 && productPercent > 0 && productPercent <= 100 && productCap is > 0
-            );
+            var hasValidProduct = useProductCondition && normalizedRules.Count > 0 &&
+                normalizedRules.All(r => r.DiscountPercent > 0 && r.DiscountPercent <= 100 && r.MaxDiscountAmount is > 0);
 
             if (!hasValidInvoice && !hasValidProduct)
-                throw new InvalidOperationException("Vui lòng chọn điều kiện áp dụng hợp lệ: tỷ lệ phần trăm (1-100%), số tiền giảm hoặc mức giảm tối đa phải lớn hơn 0.");
+                throw new InvalidOperationException("Vui lòng cấu hình điều kiện hợp lệ: tỷ lệ giảm (1-100%), số tiền giảm và mức giảm tối đa phải lớn hơn 0.");
+
+            if (isCustomerVoucher && minCustomerTotalSpent is < 0)
+                throw new InvalidOperationException("Tổng chi tiêu tích lũy tối thiểu của khách hàng không được âm.");
 
             if (useProductCondition)
             {
-                var selectedIds = productIds.Distinct().ToArray();
+                var selectedIds = normalizedRules.Select(r => r.ProductID).ToArray();
                 var activeProductCount = await db.Products
                     .CountAsync(p => selectedIds.Contains(p.ProductID) && p.IsActive, ct);
                 if (activeProductCount != selectedIds.Length)
@@ -619,17 +638,19 @@ public sealed class PromotionService(IBakeryDbContext db)
             }
 
             current.PromotionCode = campaign.PromotionCode;
-            current.PromotionType = (useInvoiceCondition, useProductCondition) switch
-            {
-                (true, true) => "InvoiceProduct",
-                (true, false) => "Invoice",
-                _ => "Product"
-            };
+            current.PromotionType = isCustomerVoucher
+                ? PromotionType.Customer
+                : (useInvoiceCondition, useProductCondition) switch
+                {
+                    (true, true) => "InvoiceProduct",
+                    (true, false) => PromotionType.Invoice,
+                    _ => PromotionType.Product
+                };
             if (current.PromotionInvoice is not null)
                 db.PromotionInvoices.Remove(current.PromotionInvoice);
             if (current.PromotionProducts.Count > 0)
                 db.PromotionProducts.RemoveRange(current.PromotionProducts);
-            if (useInvoiceCondition)
+            if (useInvoiceCondition || isCustomerVoucher)
                 current.PromotionInvoice = new PromotionInvoice
                 {
                     Promotion = current,
@@ -638,16 +659,17 @@ public sealed class PromotionService(IBakeryDbContext db)
                     DiscountAmount = invoiceDiscountAmount is > 0 ? invoiceDiscountAmount : null,
                     MinOrderAmount = minimum,
                     MaxDiscountAmount = invoiceDiscountAmount is > 0 ? null : invoiceCap,
+                    MinCustomerTotalSpent = isCustomerVoucher && minCustomerTotalSpent is > 0 ? minCustomerTotalSpent : null,
                     UsageLimit = usageLimit
                 };
             if (useProductCondition)
-                foreach (var productId in productIds.Distinct())
+                foreach (var rule in normalizedRules)
                     current.PromotionProducts.Add(new PromotionProduct
                     {
                         Promotion = current,
-                        ProductID = productId,
-                        DiscountPercent = productPercent,
-                        MaxDiscountAmount = productCap
+                        ProductID = rule.ProductID,
+                        DiscountPercent = rule.DiscountPercent,
+                        MaxDiscountAmount = rule.MaxDiscountAmount
                     });
         }
         else
