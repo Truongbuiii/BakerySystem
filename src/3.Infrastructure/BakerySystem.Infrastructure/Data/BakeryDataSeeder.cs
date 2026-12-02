@@ -157,6 +157,81 @@ public static class BakeryDataSeeder
                     CHECK ([Status] IN ('Active', 'Inactive', 'Draft'));
                 END;
 
+                -- Đồng bộ CK_Promotion_Type để cho phép loại Customer (Voucher khách hàng/tự do) và InvoiceProduct
+                IF EXISTS (
+                    SELECT 1
+                    FROM sys.check_constraints
+                    WHERE [name] = N'CK_Promotion_Type'
+                      AND [parent_object_id] = OBJECT_ID(N'[Promotion]')
+                      AND [definition] NOT LIKE N'%Customer%'
+                )
+                BEGIN
+                    ALTER TABLE [Promotion] DROP CONSTRAINT [CK_Promotion_Type];
+                END;
+
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM sys.check_constraints
+                    WHERE [name] = N'CK_Promotion_Type'
+                      AND [parent_object_id] = OBJECT_ID(N'[Promotion]')
+                )
+                BEGIN
+                    ALTER TABLE [Promotion]
+                    ADD CONSTRAINT [CK_Promotion_Type]
+                    CHECK ([PromotionType] IN ('Product', 'OrderTier', 'Invoice', 'Customer', 'InvoiceProduct'));
+                END;
+
+                -- Vá khóa ngoại Orders.PromotionID: trỏ về bảng cha Promotion(PromotionID) thay vì PromotionInvoice
+                IF EXISTS (
+                    SELECT 1
+                    FROM sys.foreign_keys
+                    WHERE [name] = N'FK_Orders_PromotionInvoice_PromotionID'
+                      AND [parent_object_id] = OBJECT_ID(N'[Orders]')
+                )
+                BEGIN
+                    ALTER TABLE [Orders] DROP CONSTRAINT [FK_Orders_PromotionInvoice_PromotionID];
+                END;
+
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM sys.foreign_keys fk
+                    INNER JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+                    INNER JOIN sys.columns c ON c.object_id = fkc.parent_object_id AND c.column_id = fkc.parent_column_id
+                    WHERE fk.parent_object_id = OBJECT_ID(N'[Orders]')
+                      AND c.name = N'PromotionID'
+                      AND fk.referenced_object_id = OBJECT_ID(N'[Promotion]')
+                )
+                BEGIN
+                    ALTER TABLE [Orders]
+                    ADD CONSTRAINT [FK_Orders_Promotion_PromotionID]
+                    FOREIGN KEY ([PromotionID]) REFERENCES [Promotion] ([PromotionID]) ON DELETE SET NULL;
+                END;
+
+                -- Vá ràng buộc UNIQUE (AccountID) trên Customer: thay bằng Filtered Unique Index để cho phép nhiều khách không có tài khoản (NULL)
+                IF EXISTS (
+                    SELECT 1
+                    FROM sys.key_constraints
+                    WHERE [name] = N'UQ_Customer_Account'
+                      AND [parent_object_id] = OBJECT_ID(N'[Customer]')
+                )
+                BEGIN
+                    ALTER TABLE [Customer] DROP CONSTRAINT [UQ_Customer_Account];
+                END;
+
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM sys.indexes
+                    WHERE [object_id] = OBJECT_ID(N'[Customer]')
+                      AND [is_unique] = 1
+                      AND [has_filter] = 1
+                      AND [filter_definition] LIKE N'%AccountID%'
+                )
+                BEGIN
+                    CREATE UNIQUE INDEX [IX_Customer_AccountID]
+                    ON [Customer] ([AccountID])
+                    WHERE [AccountID] IS NOT NULL;
+                END;
+
                 -- 5. Bổ sung các cột mới cho PromotionInvoice
                 IF COL_LENGTH('PromotionInvoice', 'VoucherCode') IS NULL
                 BEGIN

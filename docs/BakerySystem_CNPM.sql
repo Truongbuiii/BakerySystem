@@ -21,20 +21,21 @@ CREATE TABLE Account (
 GO
 
 /* =========================================================
-   2. CUSTOMER (Đã tách LastName và FirstName)
+   2. CUSTOMER (Đã tách LastName và FirstName, bỏ cột dư FullName)
    ========================================================= */
 CREATE TABLE Customer (
     CustomerID INT IDENTITY(1,1) PRIMARY KEY,
     AccountID INT NULL, -- Cho phép NULL nếu khách vãng lai hoặc không đăng ký tài khoản
     LastName NVARCHAR(100) NOT NULL,
     FirstName NVARCHAR(50) NOT NULL,
-    FullName NVARCHAR(100) NULL,
     Phone VARCHAR(20),
     Address NVARCHAR(255),
 
-    CONSTRAINT UQ_Customer_Account UNIQUE (AccountID),
-    CONSTRAINT FK_Customer_Account FOREIGN KEY (AccountID) REFERENCES Account(AccountID)
+    CONSTRAINT FK_Customer_Account FOREIGN KEY (AccountID) REFERENCES Account(AccountID) ON DELETE SET NULL
 );
+GO
+-- Filtered Unique Index: đảm bảo 1 Account chỉ gắn tối đa 1 Customer, nhưng cho phép nhiều Customer có AccountID = NULL
+CREATE UNIQUE INDEX IX_Customer_AccountID ON Customer(AccountID) WHERE AccountID IS NOT NULL;
 GO
 
 /* =========================================================
@@ -98,14 +99,13 @@ GO
 /* =========================================================
    7. PROMOTION (Bảng cha chứa thông tin chung & PromotionType)
    ========================================================= */
-/* Một sản phẩm bánh chỉ thuộc một nhà cung cấp. */
+/* Quan hệ N-N giữa Nhà cung cấp và Sản phẩm bánh kèm giá nhập riêng */
 CREATE TABLE SupplierProduct (
     SupplierID INT NOT NULL,
     ProductID INT NOT NULL,
     PurchasePrice DECIMAL(18,2) NOT NULL CONSTRAINT DF_SupplierProduct_PurchasePrice DEFAULT 0,
 
     CONSTRAINT PK_SupplierProduct PRIMARY KEY (SupplierID, ProductID),
-    CONSTRAINT UQ_SupplierProduct_ProductID UNIQUE (ProductID),
     CONSTRAINT FK_SupplierProduct_Supplier FOREIGN KEY (SupplierID) REFERENCES Supplier(SupplierID) ON DELETE CASCADE,
     CONSTRAINT FK_SupplierProduct_Product FOREIGN KEY (ProductID) REFERENCES Product(ProductID)
 );
@@ -122,7 +122,7 @@ CREATE TABLE Promotion (
     Status VARCHAR(20) NOT NULL DEFAULT 'Active',
 
     CONSTRAINT UQ_Promotion_PromotionCode UNIQUE (PromotionCode),
-    CONSTRAINT CK_Promotion_Type CHECK (PromotionType IN ('Product', 'OrderTier', 'Invoice')),
+    CONSTRAINT CK_Promotion_Type CHECK (PromotionType IN ('Product', 'OrderTier', 'Invoice', 'Customer', 'InvoiceProduct')),
     CONSTRAINT CK_Promotion_Date CHECK (EndDate >= StartDate),
     CONSTRAINT CK_Promotion_Status CHECK (Status IN ('Active', 'Inactive', 'Draft'))
 );
@@ -147,7 +147,7 @@ CREATE TABLE PromotionOrderTier (
 GO
 
 /* =========================================================
-   9. PROMOTION INVOICE (Loại 2: Mã Voucher nhập tay)
+   9. PROMOTION INVOICE (Voucher theo hóa đơn & Voucher khách hàng/tự do)
    ========================================================= */
 CREATE TABLE PromotionInvoice (
     PromotionID INT PRIMARY KEY,
@@ -156,6 +156,7 @@ CREATE TABLE PromotionInvoice (
     DiscountPercent DECIMAL(5,2) NOT NULL DEFAULT 0,
     DiscountAmount DECIMAL(18,2),
     MaxDiscountAmount DECIMAL(18,2),
+    MinCustomerTotalSpent DECIMAL(18,2) NULL,
     UsageLimit INT,
     UsedCount INT NOT NULL DEFAULT 0,
 
@@ -163,7 +164,8 @@ CREATE TABLE PromotionInvoice (
     CONSTRAINT CK_PromotionInvoice_MinOrderAmount CHECK (MinOrderAmount >= 0),
     CONSTRAINT CK_PromotionInvoice_DiscountPercent CHECK (DiscountPercent >= 0 AND DiscountPercent <= 100),
     CONSTRAINT CK_PromotionInvoice_DiscountAmount CHECK (DiscountAmount IS NULL OR DiscountAmount >= 0),
-    CONSTRAINT CK_PromotionInvoice_MaxDiscount CHECK (MaxDiscountAmount IS NULL OR MaxDiscountAmount >= 0)
+    CONSTRAINT CK_PromotionInvoice_MaxDiscount CHECK (MaxDiscountAmount IS NULL OR MaxDiscountAmount >= 0),
+    CONSTRAINT CK_PromotionInvoice_MinCustomerSpent CHECK (MinCustomerTotalSpent IS NULL OR MinCustomerTotalSpent >= 0)
 );
 GO
 
@@ -195,11 +197,13 @@ CREATE TABLE ImportReceipt (
     EmployeeID INT NOT NULL,
     ReceiptDate DATETIME NOT NULL DEFAULT GETDATE(),
     TotalAmount DECIMAL(18,2) NOT NULL DEFAULT 0,
+    Status VARCHAR(20) NOT NULL DEFAULT 'Completed',
     Note NVARCHAR(500),
 
     CONSTRAINT FK_ImportReceipt_Supplier FOREIGN KEY (SupplierID) REFERENCES Supplier(SupplierID),
     CONSTRAINT FK_ImportReceipt_Employee FOREIGN KEY (EmployeeID) REFERENCES Employee(EmployeeID),
-    CONSTRAINT CK_ImportReceipt_TotalAmount CHECK (TotalAmount >= 0)
+    CONSTRAINT CK_ImportReceipt_TotalAmount CHECK (TotalAmount >= 0),
+    CONSTRAINT CK_ImportReceipt_Status CHECK (Status IN ('Pending', 'Completed', 'Cancelled'))
 );
 GO
 
@@ -214,7 +218,7 @@ CREATE TABLE ImportReceiptDetail (
     SubTotal DECIMAL(18,2) NOT NULL,
 
     CONSTRAINT PK_ImportReceiptDetail PRIMARY KEY (ReceiptID, ProductID),
-    CONSTRAINT FK_ImportReceiptDetail_Receipt FOREIGN KEY (ReceiptID) REFERENCES ImportReceipt(ReceiptID),
+    CONSTRAINT FK_ImportReceiptDetail_Receipt FOREIGN KEY (ReceiptID) REFERENCES ImportReceipt(ReceiptID) ON DELETE CASCADE,
     CONSTRAINT FK_ImportReceiptDetail_Product FOREIGN KEY (ProductID) REFERENCES Product(ProductID),
     CONSTRAINT CK_ImportReceiptDetail_Quantity CHECK (Quantity > 0),
     CONSTRAINT CK_ImportReceiptDetail_UnitPrice CHECK (UnitPrice >= 0),
@@ -270,7 +274,7 @@ CREATE TABLE OrderDetail (
     SubTotal DECIMAL(18,2) NOT NULL,
 
     CONSTRAINT PK_OrderDetail PRIMARY KEY (OrderID, ProductID),
-    CONSTRAINT FK_OrderDetail_Order FOREIGN KEY (OrderID) REFERENCES Orders(OrderID),
+    CONSTRAINT FK_OrderDetail_Order FOREIGN KEY (OrderID) REFERENCES Orders(OrderID) ON DELETE CASCADE,
     CONSTRAINT FK_OrderDetail_Product FOREIGN KEY (ProductID) REFERENCES Product(ProductID),
     CONSTRAINT CK_OrderDetail_Quantity CHECK (Quantity > 0),
     CONSTRAINT CK_OrderDetail_UnitPrice CHECK (UnitPrice >= 0),

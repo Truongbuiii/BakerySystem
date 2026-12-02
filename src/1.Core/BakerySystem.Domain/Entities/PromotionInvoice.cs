@@ -14,5 +14,4 @@ public class PromotionInvoice
 
     // Navigation Properties
     public virtual Promotion Promotion { get; set; } = null!;
-    public virtual ICollection<Order> Orders { get; set; } = new List<Order>();
 }

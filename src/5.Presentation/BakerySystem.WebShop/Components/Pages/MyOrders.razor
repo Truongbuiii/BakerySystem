@@ -251,10 +251,8 @@ else
 {
     var isSelectedOnline = IsOnlineOrder(selectedOrder);
     var totalCakeCount = selectedOrder.OrderDetails.Sum(d => d.Quantity);
-    var voucherCode = !string.IsNullOrWhiteSpace(selectedOrder.PromotionInvoice?.VoucherCode)
-        ? selectedOrder.PromotionInvoice.VoucherCode
-        : selectedOrder.PromotionInvoice?.Promotion?.PromotionCode;
-    var promotionName = selectedOrder.PromotionInvoice?.Promotion?.PromotionName;
+    var voucherCode = selectedOrder.Promotion?.PromotionCode;
+    var promotionName = selectedOrder.Promotion?.PromotionName;
 
     <div class="bakery-modal-backdrop" @onclick="() => selectedOrder = null">
         <div class="bakery-modal-card order-detail-modal" @onclick:stopPropagation="true">

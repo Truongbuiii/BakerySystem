@@ -278,8 +278,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
                .IsRequired(false)
                .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(o => o.PromotionInvoice)
-               .WithMany(pi => pi.Orders)
+        builder.HasOne(o => o.Promotion)
+               .WithMany(p => p.Orders)
                .HasForeignKey(o => o.PromotionID)
                .IsRequired(false)
                .OnDelete(DeleteBehavior.SetNull);

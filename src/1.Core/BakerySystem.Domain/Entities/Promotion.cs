@@ -15,4 +15,5 @@ public class Promotion
     public virtual PromotionInvoice? PromotionInvoice { get; set; }
     public virtual PromotionOrderTier? PromotionOrderTier { get; set; }
     public virtual ICollection<PromotionProduct> PromotionProducts { get; set; } = new List<PromotionProduct>();
+    public virtual ICollection<Order> Orders { get; set; } = new List<Order>();
 }

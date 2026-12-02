@@ -25,6 +25,6 @@ public class Order
     // Navigation Properties
     public virtual Customer Customer { get; set; } = null!;
     public virtual Employee? Employee { get; set; }
-    public virtual PromotionInvoice? PromotionInvoice { get; set; }
+    public virtual Promotion? Promotion { get; set; }
     public virtual ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
 }
