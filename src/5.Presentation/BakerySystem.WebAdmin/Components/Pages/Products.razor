@@ -266,21 +266,14 @@
         else
         {
             <div class="bakery-table-responsive">
-                <table id="products-table" class="bakery-table">
+                <table id="products-table" class="bakery-table products-compact-table">
                     <thead>
                         <tr>
-                            <th style="width: 85px;">Mã</th>
-                            <th style="min-width: 320px;">Món Bánh & Mô Tả</th>
-                            <th style="width: 150px;">Loại Sản Phẩm</th>
-                            <th class="text-right" style="width: 130px;">Giá Bán</th>
-                            <th class="text-center" style="width: 140px;">Tồn Kho</th>
-                            <th class="text-right" style="width: 100px;">Đã Bán</th>
-                            <th class="text-center" style="width: 130px;">Trạng Thái</th>
-                            <AuthorizeView Roles="Admin">
-                                <Authorized>
-                                    <th class="text-right" style="width: 110px;">Thao Tác</th>
-                                </Authorized>
-                            </AuthorizeView>
+                            <th style="width: 78px;">Mã</th>
+                            <th>Món Bánh</th>
+                            <th class="text-right" style="width: 96px;">Giá Bán</th>
+                            <th class="text-center" style="width: 102px;">Tồn Kho</th>
+                            <th class="text-center" style="width: 112px;">Trạng Thái</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -292,7 +285,7 @@
                                     <span class="bakery-code-badge">#SP-@item.ProductID.ToString("D3")</span>
                                 </td>
 
-                                <!-- Product Info (Thumb + Name + Desc) -->
+                                <!-- Product Info (Thumb + Name + Category subline, no long description) -->
                                 <td class="bakery-col-product">
                                     <div class="bakery-product-info">
                                         <div class="bakery-thumb-box">
@@ -305,19 +298,11 @@
                                             <div class="bakery-product-title" title="@item.ProductName">
                                                 @item.ProductName
                                             </div>
-                                            <div class="bakery-product-desc" title="@item.Description">
-                                                @(string.IsNullOrWhiteSpace(item.Description) ? "Chưa có mô tả chi tiết." : item.Description)
+                                            <div class="bakery-product-desc" title="@item.CategoryName">
+                                                @item.CategoryName
                                             </div>
                                         </div>
                                     </div>
-                                </td>
-
-                                <!-- Category -->
-                                <td>
-                                    <span class="bakery-badge bakery-badge-secondary text-xs">
-                                        <iconify-icon icon="solar:tag-linear" class="text-xs"></iconify-icon>
-                                        @item.CategoryName
-                                    </span>
                                 </td>
 
                                 <!-- Price -->
@@ -333,7 +318,7 @@
                                     {
                                         <span class="bakery-badge bakery-badge-error text-xs font-semibold">
                                             <iconify-icon icon="solar:close-circle-bold" class="text-xs"></iconify-icon>
-                                            Hết hàng (0)
+                                            Hết hàng
                                         </span>
                                     }
                                     else if (item.Quantity <= 5)
@@ -347,16 +332,9 @@
                                     {
                                         <span class="bakery-badge bakery-badge-success text-xs font-semibold">
                                             <iconify-icon icon="solar:check-circle-bold" class="text-xs"></iconify-icon>
-                                            Còn @item.Quantity cái
+                                            Còn @item.Quantity
                                         </span>
                                     }
-                                </td>
-
-                                <!-- Sold count -->
-                                <td class="text-right">
-                                    <span class="bakery-sold-count">
-                                        @item.SoldCount đơn
-                                    </span>
                                 </td>
 
                                 <!-- Active toggle switch -->
@@ -378,27 +356,6 @@
                                         </NotAuthorized>
                                     </AuthorizeView>
                                 </td>
-
-                                <!-- Action Buttons: Chỉ dành cho Admin -->
-                                <AuthorizeView Roles="Admin">
-                                    <Authorized Context="authCtx">
-                                        <td class="text-right">
-                                            <div class="bakery-action-group">
-                                                <button class="bakery-action-btn" 
-                                                        title="Chỉnh sửa thông tin món"
-                                                        @onclick:stopPropagation="true" @onclick="() => OpenEditProductModal(item)">
-                                                    <iconify-icon icon="solar:pen-linear"></iconify-icon>
-                                                </button>
-
-                                                <button class="bakery-action-btn bakery-action-btn-danger" 
-                                                        title="Xóa hoặc ngừng bán"
-                                                        @onclick:stopPropagation="true" @onclick="() => OpenDeleteConfirmModal(item)">
-                                                    <iconify-icon icon="solar:trash-bin-trash-linear"></iconify-icon>
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </Authorized>
-                                </AuthorizeView>
                             </tr>
                         }
                     </tbody>

@@ -158,13 +158,13 @@
 
 @media (min-width: 1024px) {
     .orders-management-layout {
-        grid-template-columns: minmax(0, 1.85fr) minmax(340px, 1fr);
+        grid-template-columns: minmax(0, 1.35fr) minmax(380px, 1fr);
     }
 }
 
 @media (min-width: 1280px) {
     .orders-management-layout {
-        grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
+        grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr);
     }
 }
 

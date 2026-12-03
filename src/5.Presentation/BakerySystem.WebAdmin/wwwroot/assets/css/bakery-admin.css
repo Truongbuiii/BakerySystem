@@ -8430,3 +8430,66 @@ html.dark .bakery-header-time-val {
     color: #cbd5e1;
 }
 
+
+
+/* Compact fixed layout for Products Master-Detail table so all columns stay visible without horizontal clipping */
+#products-table.products-compact-table {
+    table-layout: fixed !important;
+    width: 100% !important;
+}
+
+#products-table.products-compact-table th,
+#products-table.products-compact-table td {
+    padding: 0.7rem 0.55rem !important;
+}
+
+#products-table.products-compact-table th:first-child,
+#products-table.products-compact-table td:first-child {
+    padding-left: 0.9rem !important;
+}
+
+#products-table.products-compact-table th:last-child,
+#products-table.products-compact-table td:last-child {
+    padding-right: 0.9rem !important;
+}
+
+#products-table.products-compact-table .bakery-product-info {
+    gap: 0.65rem !important;
+    min-width: 0 !important;
+}
+
+#products-table.products-compact-table .bakery-thumb-box,
+#products-table.products-compact-table .bakery-thumb-img {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+}
+
+#products-table.products-compact-table .bakery-product-text {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
+#products-table.products-compact-table .bakery-product-title {
+    font-size: 0.8125rem !important;
+}
+
+#products-table.products-compact-table .bakery-product-price {
+    font-size: 0.8125rem !important;
+    white-space: nowrap !important;
+}
+
+#products-table.products-compact-table .bakery-code-badge {
+    font-size: 0.7rem !important;
+    padding: 0.15rem 0.4rem !important;
+}
+
+#products-table.products-compact-table .bakery-toggle-pill {
+    padding: 0.25rem 0.55rem !important;
+    font-size: 0.7rem !important;
+    white-space: nowrap !important;
+}

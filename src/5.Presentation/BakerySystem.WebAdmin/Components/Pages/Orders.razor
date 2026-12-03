@@ -228,16 +228,15 @@
         }
         else
         {
-            <!-- Bảng 5 cột tối ưu cho vùng 2/3 màn hình (Mã - Ngày - Chi tiết đơn - Tổng tiền - Trạng thái) -->
+            <!-- Bảng 4 cột gọn gàng (Mã đơn - Ngày đặt - Tổng tiền - Trạng thái) -->
             <div class="bakery-table-responsive">
                 <table class="orders-compact-table">
                     <thead>
                         <tr>
-                            <th style="width: 106px;">Mã đơn</th>
-                            <th style="width: 112px;">Ngày đặt</th>
-                            <th>Chi tiết đơn</th>
-                            <th class="text-right" style="width: 120px;">Tổng tiền</th>
-                            <th class="text-right" style="width: 132px;">Trạng thái</th>
+                            <th style="width: 25%;">Mã đơn</th>
+                            <th style="width: 24%;">Ngày đặt</th>
+                            <th class="text-right" style="width: 26%;">Tổng tiền</th>
+                            <th class="text-right" style="width: 25%;">Trạng thái</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -245,14 +244,6 @@
                         {
                             var isSelected = selectedOrder?.OrderID == order.OrderID;
                             var isOnline = IsOnlineDelivery(order);
-                            var itemCount = order.OrderDetails?.Sum(d => d.Quantity) ?? 0;
-                            var itemSummary = string.Join(", ", (order.OrderDetails ?? Enumerable.Empty<OrderDetail>())
-                                .Where(d => d.Product != null)
-                                .Select(d => $"{d.Product!.ProductName} ×{d.Quantity}"));
-                            if (string.IsNullOrWhiteSpace(itemSummary))
-                            {
-                                itemSummary = $"{itemCount} sản phẩm";
-                            }
 
                             <tr class="bakery-row-clickable @(isSelected ? "bakery-row-selected" : "")"
                                 @onclick="() => SelectOrder(order)">
@@ -276,22 +267,7 @@
                                     </div>
                                 </td>
 
-                                <!-- Cột 3: Tóm tắt món bánh & Thanh toán (không hiển thị tên khách) -->
-                                <td>
-                                    <div class="orders-items-summary" title="@itemSummary">
-                                        @itemSummary
-                                    </div>
-                                    <div class="orders-item-submeta">
-                                        <span class="text-[11px] text-slate-500">@itemCount món</span>
-                                        <span class="orders-payment-method-pill">@order.PaymentMethod</span>
-                                        @if (order.DiscountAmount > 0)
-                                        {
-                                            <span class="orders-discount-pill">-@($"{order.DiscountAmount:N0} đ")</span>
-                                        }
-                                    </div>
-                                </td>
-
-                                <!-- Cột 4: Tổng tiền & Thanh toán -->
+                                <!-- Cột 3: Tổng tiền & Thanh toán -->
                                 <td class="text-right">
                                     <div class="font-bold text-xs text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                                         @($"{order.FinalAmount:N0} đ")
@@ -301,7 +277,7 @@
                                     </div>
                                 </td>
 
-                                <!-- Cột 5: Trạng thái & Xử lý nhanh -->
+                                <!-- Cột 4: Trạng thái & Xử lý nhanh -->
                                 <td class="text-right">
                                     <div class="orders-status-stack">
                                         <span class="bakery-badge @GetStatusBadgeClass(order.Status)" style="font-size: 0.65rem; padding: 2px 8px; white-space: nowrap;">

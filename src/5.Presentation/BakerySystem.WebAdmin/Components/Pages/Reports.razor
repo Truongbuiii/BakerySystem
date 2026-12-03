@@ -371,7 +371,7 @@
                                 {
                                     var prod = productList[i];
                                     var rank = i + 1;
-                                    var rankClass = productSort != "slow_asc"
+                                    var rankClass = productSort != "slow_asc" && prod.SoldQuantity > 0
                                         ? (rank == 1 ? "is-top1" : rank == 2 ? "is-top2" : rank == 3 ? "is-top3" : "")
                                         : "";
                                     var annualRev = prod.QuarterlyMetrics.Sum(q => q.NetRevenue);
@@ -1377,7 +1377,7 @@
         try
         {
             var now = DateTime.Now;
-            var (startDate, endDate, pStart, pEnd, timelineMode, refYear, refMonth, refQuarter) = ResolvePeriod(now);
+            var (startDate, endDate, pStart, pEnd, refYear) = ResolvePeriod(now);
 
             activeStartDate = startDate;
             activeEndDate = endDate;
@@ -1390,10 +1390,7 @@
                 EndDate = endDate,
                 PreviousStartDate = pStart,
                 PreviousEndDate = pEnd,
-                TimelineMode = timelineMode,
-                ReferenceYear = refYear,
-                ReferenceMonth = refMonth,
-                ReferenceQuarter = refQuarter
+                ReferenceYear = refYear
             });
 
             // Giữ lựa chọn hợp lệ nếu sản phẩm/danh mục không còn trong danh sách
@@ -1631,6 +1628,11 @@
                 p.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 p.CategoryName.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
+        else if (productSort != "slow_asc")
+        {
+            // Chế độ Top doanh thu / SL / lãi gộp chỉ hiện sản phẩm có phát sinh bán trong kỳ
+            query = query.Where(p => p.SoldQuantity > 0 || p.NetRevenue > 0);
+        }
 
         return productSort switch
         {
@@ -1659,7 +1661,7 @@
         return query.ToList();
     }
 
-    private (DateTime? Start, DateTime? End, DateTime? PrevStart, DateTime? PrevEnd, string TimelineMode, int RefYear, int RefMonth, int RefQuarter) ResolvePeriod(DateTime now)
+    private (DateTime? Start, DateTime? End, DateTime? PrevStart, DateTime? PrevEnd, int RefYear) ResolvePeriod(DateTime now)
     {
         switch (filterType)
         {
@@ -1668,20 +1670,20 @@
                 var s = customStartDate.Date <= customEndDate.Date ? customStartDate.Date : customEndDate.Date;
                 var e = customEndDate.Date >= customStartDate.Date ? customEndDate.Date : customStartDate.Date;
                 var spanDays = (e - s).Days + 1;
-                return (s, e.AddDays(1).AddTicks(-1), s.AddDays(-spanDays), s.AddTicks(-1), "days", e.Year, e.Month, (e.Month - 1) / 3 + 1);
+                return (s, e.AddDays(1).AddTicks(-1), s.AddDays(-spanDays), s.AddTicks(-1), e.Year);
             }
             case "month":
             {
                 var s = new DateTime(selectedYear, selectedMonth, 1);
                 var e = s.AddMonths(1).AddTicks(-1);
-                return (s, e, s.AddMonths(-1), s.AddTicks(-1), "weeks", selectedYear, selectedMonth, (selectedMonth - 1) / 3 + 1);
+                return (s, e, s.AddMonths(-1), s.AddTicks(-1), selectedYear);
             }
             case "quarter":
             {
                 int startMonth = (selectedQuarter - 1) * 3 + 1;
                 var s = new DateTime(selectedYear, startMonth, 1);
                 var e = s.AddMonths(3).AddTicks(-1);
-                return (s, e, s.AddMonths(-3), s.AddTicks(-1), "quarter", selectedYear, startMonth, selectedQuarter);
+                return (s, e, s.AddMonths(-3), s.AddTicks(-1), selectedYear);
             }
             case "year":
             {
@@ -1689,15 +1691,15 @@
                 var e = new DateTime(selectedYear, 12, 31).AddDays(1).AddTicks(-1);
                 var ps = new DateTime(selectedYear - 1, 1, 1);
                 var pe = new DateTime(selectedYear - 1, 12, 31).AddDays(1).AddTicks(-1);
-                return (s, e, ps, pe, "year", selectedYear, 1, 1);
+                return (s, e, ps, pe, selectedYear);
             }
             default:
                 return quickPeriod switch
                 {
-                    "today" => (now.Date, now.Date.AddDays(1).AddTicks(-1), now.Date.AddDays(-1), now.Date.AddTicks(-1), "hours", now.Year, now.Month, (now.Month - 1) / 3 + 1),
-                    "week" => (now.Date.AddDays(-6), now.Date.AddDays(1).AddTicks(-1), now.Date.AddDays(-13), now.Date.AddDays(-6).AddTicks(-1), "days", now.Year, now.Month, (now.Month - 1) / 3 + 1),
-                    "month" => (new DateTime(now.Year, now.Month, 1), new DateTime(now.Year, now.Month, 1).AddMonths(1).AddTicks(-1), new DateTime(now.Year, now.Month, 1).AddMonths(-1), new DateTime(now.Year, now.Month, 1).AddTicks(-1), "weeks", now.Year, now.Month, (now.Month - 1) / 3 + 1),
-                    _ => (null, null, null, null, "days", selectedYear, now.Month, (now.Month - 1) / 3 + 1)
+                    "today" => (now.Date, now.Date.AddDays(1).AddTicks(-1), now.Date.AddDays(-1), now.Date.AddTicks(-1), now.Year),
+                    "week" => (now.Date.AddDays(-6), now.Date.AddDays(1).AddTicks(-1), now.Date.AddDays(-13), now.Date.AddDays(-6).AddTicks(-1), now.Year),
+                    "month" => (new DateTime(now.Year, now.Month, 1), new DateTime(now.Year, now.Month, 1).AddMonths(1).AddTicks(-1), new DateTime(now.Year, now.Month, 1).AddMonths(-1), new DateTime(now.Year, now.Month, 1).AddTicks(-1), now.Year),
+                    _ => (null, null, null, null, selectedYear)
                 };
         }
     }
