@@ -337,6 +337,11 @@ public sealed class InventoryService(IBakeryDbContext db)
         if (receipt.Status != ImportReceiptStatus.Pending)
             throw new InvalidOperationException($"Không thể xác nhận phiếu nhập ở trạng thái '{ImportReceiptStatus.GetLabel(receipt.Status)}'. Chỉ áp dụng cho phiếu Chờ nhập kho.");
 
+        if (receipt.ImportReceiptDetails.Count == 0 ||
+            receipt.ImportReceiptDetails.Any(d => d.Quantity <= 0 || d.UnitPrice <= 0) ||
+            receipt.TotalAmount <= 0)
+            throw new InvalidOperationException("Không thể xác nhận phiếu nhập có tổng tiền hoặc đơn giá vốn bằng 0 đ.");
+
         var productIds = receipt.ImportReceiptDetails.Select(d => d.ProductID).Distinct().ToList();
         var products = await db.Products
             .Where(p => productIds.Contains(p.ProductID))

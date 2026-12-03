@@ -82,10 +82,7 @@ public sealed class WebCartService
                 if (condition is null)
                     continue;
 
-                var discount = item.SubTotal * (condition.DiscountPercent / 100m);
-                if (condition.MaxDiscountAmount is > 0)
-                    discount = Math.Min(discount, condition.MaxDiscountAmount.Value);
-                discountTotal += Math.Min(item.SubTotal, Math.Round(discount, 0));
+                discountTotal += CalculateProductLineDiscount(condition, item.SubTotal, item.Quantity);
             }
 
             return Math.Min(Math.Max(0m, SubTotalAmount - InvoiceDiscountAmount), discountTotal);
@@ -98,16 +95,33 @@ public sealed class WebCartService
     public decimal GetProductDiscountPercent(int productId) =>
         AppliedPromotion?.PromotionProducts.FirstOrDefault(p => p.ProductID == productId)?.DiscountPercent ?? 0m;
 
-    public decimal GetProductDiscountAmount(int productId, decimal lineSubtotal)
+    public decimal GetProductDiscountAmount(int productId, decimal lineSubtotal, int quantity = 1)
     {
         var condition = AppliedPromotion?.PromotionProducts.FirstOrDefault(p => p.ProductID == productId);
         if (condition is null || lineSubtotal <= 0)
             return 0m;
 
-        var discount = lineSubtotal * (condition.DiscountPercent / 100m);
-        if (condition.MaxDiscountAmount is > 0)
-            discount = Math.Min(discount, condition.MaxDiscountAmount.Value);
-        return Math.Min(lineSubtotal, Math.Round(discount, 0));
+        return CalculateProductLineDiscount(condition, lineSubtotal, quantity);
+    }
+
+    public static decimal CalculateProductLineDiscount(PromotionProduct condition, decimal lineSubtotal, int quantity = 1)
+    {
+        if (lineSubtotal <= 0 || quantity <= 0)
+            return 0m;
+
+        decimal discount;
+        if (condition.DiscountAmount is > 0)
+        {
+            discount = condition.DiscountAmount.Value * quantity;
+        }
+        else
+        {
+            discount = lineSubtotal * (condition.DiscountPercent / 100m);
+            if (condition.MaxDiscountAmount is > 0)
+                discount = Math.Min(discount, condition.MaxDiscountAmount.Value);
+        }
+
+        return Math.Min(lineSubtotal, Math.Round(discount, 0, MidpointRounding.AwayFromZero));
     }
 
     public string AppliedPromotionSummary

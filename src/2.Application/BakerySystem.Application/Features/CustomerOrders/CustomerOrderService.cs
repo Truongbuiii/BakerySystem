@@ -221,11 +221,20 @@ public sealed class CustomerOrderService(IBakeryDbContext db)
                 if (productCondition is null)
                     continue;
 
-                var productDiscount = line.SubTotal * productCondition.DiscountPercent / 100m;
-                if (productCondition.MaxDiscountAmount is > 0)
-                    productDiscount = Math.Min(productDiscount, productCondition.MaxDiscountAmount.Value);
-                var cappedLineDiscount = Math.Min(line.SubTotal, productDiscount);
-                line.DiscountAmount = Math.Round(cappedLineDiscount, 0);
+                decimal productDiscount;
+                if (productCondition.DiscountAmount is > 0)
+                {
+                    productDiscount = productCondition.DiscountAmount.Value * line.Quantity;
+                }
+                else
+                {
+                    productDiscount = line.SubTotal * productCondition.DiscountPercent / 100m;
+                    if (productCondition.MaxDiscountAmount is > 0)
+                        productDiscount = Math.Min(productDiscount, productCondition.MaxDiscountAmount.Value);
+                }
+
+                var cappedLineDiscount = Math.Min(line.SubTotal, Math.Round(productDiscount, 0, MidpointRounding.AwayFromZero));
+                line.DiscountAmount = cappedLineDiscount;
                 discountAmount += cappedLineDiscount;
             }
 

@@ -132,7 +132,7 @@ else
                         <option value="price-desc">Giá: Cao → Thấp</option>
                     </select>
 
-                    @if (!string.IsNullOrWhiteSpace(searchQuery) || selectedCategoryId != 0 || sortOrder != "default")
+                    @if (!string.IsNullOrWhiteSpace(searchQuery) || selectedCategoryId != 0 || sortOrder != "default" || onlyDiscounted)
                     {
                         <button type="button" class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="ResetFilters">
                             <span>Xóa lọc</span>
@@ -143,16 +143,25 @@ else
                 <!-- Danh mục sản phẩm -->
                 <div class="bakery-pos-cats">
                     <button type="button"
-                            class="bakery-pos-cat-pill @(selectedCategoryId == 0 ? "active" : "")"
-                            @onclick="() => selectedCategoryId = 0">
+                            class="bakery-pos-cat-pill @(selectedCategoryId == 0 && !onlyDiscounted ? "active" : "")"
+                            @onclick="() => { selectedCategoryId = 0; onlyDiscounted = false; }">
                         Tất cả (@products.Count)
                     </button>
+                    @if (DiscountedProductsCount > 0)
+                    {
+                        <button type="button"
+                                class="bakery-pos-cat-pill shop-sale-filter-pill @(onlyDiscounted ? "active" : "")"
+                                @onclick="ToggleDiscountedFilter">
+                            <iconify-icon icon="solar:fire-bold"></iconify-icon>
+                            <span>Đang giảm giá (@DiscountedProductsCount)</span>
+                        </button>
+                    }
                     @foreach (var cat in categories)
                     {
                         var count = products.Count(p => p.CategoryID == cat.CategoryID);
                         <button type="button"
-                                class="bakery-pos-cat-pill @(selectedCategoryId == cat.CategoryID ? "active" : "")"
-                                @onclick="() => selectedCategoryId = cat.CategoryID">
+                                class="bakery-pos-cat-pill @(selectedCategoryId == cat.CategoryID && !onlyDiscounted ? "active" : "")"
+                                @onclick="() => { selectedCategoryId = cat.CategoryID; onlyDiscounted = false; }">
                             @cat.CategoryName (@count)
                         </button>
                     }
@@ -175,11 +184,10 @@ else
                         var isOutOfStock = prod.Quantity <= 0;
                         var inCartItem = CartService.Items.FirstOrDefault(i => i.ProductID == prod.ProductID);
                         var isSelected = inCartItem is not null;
-                        var productDiscount = CartService.GetProductDiscountAmount(prod.ProductID, prod.Price);
-                        var productDiscountPct = CartService.GetProductDiscountPercent(prod.ProductID);
-                        var discountedPrice = prod.Price - productDiscount;
+                        var offer = GetProductOffer(prod);
+                        var hasDiscount = offer is not null && offer.DiscountAmount > 0;
 
-                        <div class="shop-product-card @(isSelected ? "is-selected" : "") @(isOutOfStock ? "opacity-60" : "")"
+                        <div class="shop-product-card @(isSelected ? "is-selected" : "") @(hasDiscount ? "has-discount" : "") @(isOutOfStock ? "opacity-60" : "")"
                              @onclick="() => OpenProductModal(prod)">
                             <div>
                                 <div class="shop-product-img-box">
@@ -188,9 +196,12 @@ else
                                          class="shop-product-img"
                                          onerror="this.src='/assets/images/products/default-bakery.svg'" />
 
-                                    @if (productDiscount > 0)
+                                    @if (hasDiscount)
                                     {
-                                        <span class="shop-discount-tag">-@($"{productDiscountPct:0.##}%")</span>
+                                        <span class="shop-discount-tag @(offer!.IsVoucherOffer ? "is-voucher" : "")" title="@offer.Promotion.PromotionName">
+                                            <iconify-icon icon="@(offer.IsVoucherOffer ? "solar:ticket-sale-bold" : "solar:bolt-bold")"></iconify-icon>
+                                            <span>@offer.BadgeLabel</span>
+                                        </span>
                                     }
 
                                     @if (isOutOfStock)
@@ -214,11 +225,16 @@ else
 
                             <div>
                                 <div class="shop-card-price-row">
-                                    <div>
-                                        @if (productDiscount > 0)
+                                    <div class="shop-card-price-block">
+                                        @if (hasDiscount)
                                         {
-                                            <del class="text-[10px] text-slate-400 mr-1">@($"{prod.Price:N0}đ")</del>
-                                            <span class="shop-card-price" style="color: #dc2626;">@($"{discountedPrice:N0}đ")</span>
+                                            <div class="shop-card-price-sale-line">
+                                                <span class="shop-card-price is-sale">@($"{offer!.FinalTotal:N0}đ")</span>
+                                            </div>
+                                            <div class="shop-card-price-orig-line">
+                                                <del class="shop-card-original-price">@($"{prod.Price:N0}đ")</del>
+                                                <span class="shop-card-save-pill">Tiết kiệm @FormatCompactMoney(offer.DiscountAmount)</span>
+                                            </div>
                                         }
                                         else
                                         {
@@ -309,6 +325,8 @@ else
                     <div class="shop-cart-items">
                         @foreach (var item in CartService.Items)
                         {
+                            var lineDiscount = CartService.GetProductDiscountAmount(item.ProductID, item.SubTotal, item.Quantity);
+                            var lineFinal = Math.Max(0m, item.SubTotal - lineDiscount);
                             <div class="shop-cart-item">
                                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                                     <img src="@item.ImageURL" alt="@item.ProductName" class="shop-cart-item-img"
@@ -318,6 +336,12 @@ else
                                         <div class="text-[11px] text-slate-500">
                                             Đơn giá: <strong class="text-slate-700">@($"{item.UnitPrice:N0}đ")</strong> &bull; Tồn: @item.MaxStock
                                         </div>
+                                        @if (lineDiscount > 0)
+                                        {
+                                            <div class="text-[10px] font-bold text-rose-600">
+                                                Đã giảm @($"{lineDiscount:N0}đ")
+                                            </div>
+                                        }
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2.5 shrink-0">
@@ -327,8 +351,16 @@ else
                                         <button type="button" @onclick="() => CartService.UpdateQuantity(item.ProductID, 1)"
                                                 disabled="@(item.Quantity >= item.MaxStock)" title="Tăng">+</button>
                                     </div>
-                                    <div class="text-right" style="min-width: 78px;">
-                                        <strong class="text-xs text-primary">@($"{item.SubTotal:N0}đ")</strong>
+                                    <div class="text-right" style="min-width: 82px;">
+                                        @if (lineDiscount > 0)
+                                        {
+                                            <del class="block text-[10px] text-slate-400 leading-tight">@($"{item.SubTotal:N0}đ")</del>
+                                            <strong class="text-xs text-rose-600">@($"{lineFinal:N0}đ")</strong>
+                                        }
+                                        else
+                                        {
+                                            <strong class="text-xs text-primary">@($"{item.SubTotal:N0}đ")</strong>
+                                        }
                                     </div>
                                     <button type="button" class="border-0 bg-transparent text-rose-600 cursor-pointer p-1"
                                             title="Xóa món"
@@ -534,7 +566,10 @@ else
 <!-- MODAL CHI TIẾT MÓN BÁNH -->
 @if (selectedProduct is not null)
 {
-    var prodDiscount = CartService.GetProductDiscountAmount(selectedProduct.ProductID, selectedProduct.Price * modalQuantity);
+    var qtyForCalc = Math.Max(1, modalQuantity);
+    var modalOffer = GetProductOffer(selectedProduct, qtyForCalc);
+    var unitOffer = GetProductOffer(selectedProduct, 1);
+    var prodDiscount = modalOffer?.DiscountAmount ?? 0m;
     <div class="bakery-modal-backdrop" @onclick="() => selectedProduct = null">
         <div class="bakery-modal-card max-w-md" @onclick:stopPropagation="true">
             <div class="bakery-modal-header">
@@ -546,11 +581,18 @@ else
                         @onclick="() => selectedProduct = null">&times;</button>
             </div>
             <div class="bakery-modal-body space-y-3">
-                <div style="height: 210px; border-radius: 10px; overflow: hidden; background: #f1f5f9;">
+                <div style="height: 210px; border-radius: 10px; overflow: hidden; background: #f1f5f9; position: relative;">
                     <img src="@WebCartService.ResolveProductImageUrl(selectedProduct)"
                          alt="@selectedProduct.ProductName"
                          style="width: 100%; height: 100%; object-fit: cover;"
                          onerror="this.src='/assets/images/products/default-bakery.svg'" />
+                    @if (unitOffer is not null && unitOffer.DiscountAmount > 0)
+                    {
+                        <span class="shop-discount-tag shop-discount-tag-lg @(unitOffer.IsVoucherOffer ? "is-voucher" : "")">
+                            <iconify-icon icon="@(unitOffer.IsVoucherOffer ? "solar:ticket-sale-bold" : "solar:bolt-bold")"></iconify-icon>
+                            <span>@unitOffer.BadgeLabel</span>
+                        </span>
+                    }
                 </div>
                 <p class="text-xs text-slate-600 mb-0">
                     @(string.IsNullOrWhiteSpace(selectedProduct.Description) ? "Bánh thủ công nướng mới mỗi ngày tại BakerySystem." : selectedProduct.Description)
@@ -558,12 +600,17 @@ else
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
                     <div>
                         <span class="text-xs text-slate-500 block">Đơn giá</span>
-                        <strong class="text-base text-primary">@($"{selectedProduct.Price:N0}đ")</strong>
-                        @if (prodDiscount > 0)
+                        @if (unitOffer is not null && unitOffer.DiscountAmount > 0)
                         {
-                            <span class="text-xs text-emerald-600 font-semibold block">
-                                Giảm thêm @($"{prodDiscount:N0}đ") với mã đang chọn
-                            </span>
+                            <div class="flex items-baseline gap-2 flex-wrap">
+                                <strong class="text-lg font-extrabold text-rose-600">@($"{unitOffer.FinalTotal:N0}đ")</strong>
+                                <del class="text-xs text-slate-400">@($"{selectedProduct.Price:N0}đ")</del>
+                                <span class="shop-modal-sale-badge">@unitOffer.BadgeLabel</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <strong class="text-base text-primary">@($"{selectedProduct.Price:N0}đ")</strong>
                         }
                     </div>
                     <div class="text-right">
@@ -573,6 +620,19 @@ else
                         </strong>
                     </div>
                 </div>
+                @if (modalOffer is not null && prodDiscount > 0)
+                {
+                    <div class="shop-modal-promo-box">
+                        <iconify-icon icon="solar:ticket-sale-bold" class="text-base shrink-0"></iconify-icon>
+                        <div class="min-w-0">
+                            <div class="font-bold">Tiết kiệm @($"{prodDiscount:N0}đ") • @modalOffer.Promotion.PromotionName</div>
+                            <div class="text-[11px] opacity-90">
+                                Mã ưu đãi: <strong class="font-mono">@modalOffer.Promotion.PromotionCode</strong>
+                                @(modalOffer.IsAppliedInCart ? " (đang áp dụng trong giỏ)" : " (tự động áp dụng khi thêm vào giỏ)")
+                            </div>
+                        </div>
+                    </div>
+                }
                 @if (selectedProduct.Quantity > 0)
                 {
                     <div class="flex items-center justify-between pt-2">
@@ -795,7 +855,149 @@ else
     private bool isLoading = true;
     private string searchQuery = string.Empty;
     private int selectedCategoryId;
+    private bool onlyDiscounted;
     private string sortOrder = "default";
+
+    private sealed record ProductOfferInfo(
+        Promotion Promotion,
+        decimal OriginalTotal,
+        decimal DiscountAmount,
+        decimal FinalTotal,
+        decimal EffectivePercent,
+        string BadgeLabel,
+        bool IsAppliedInCart,
+        bool IsVoucherOffer);
+
+    private int DiscountedProductsCount => products.Count(p => GetProductOffer(p) is not null);
+
+    private ProductOfferInfo? GetProductOffer(Product product, int quantity = 1)
+    {
+        if (product.Price <= 0 || quantity <= 0)
+            return null;
+
+        var originalTotal = product.Price * quantity;
+
+        // 1. Ưu tiên mã khuyến mãi đang được khách áp dụng trong giỏ (nếu áp dụng được cho sản phẩm này)
+        if (CartService.AppliedPromotion is { } appliedPromo)
+        {
+            var appliedOffer = EvaluatePromotionForProduct(appliedPromo, product.ProductID, originalTotal, quantity, isAppliedInCart: true);
+            if (appliedOffer is not null)
+                return appliedOffer;
+        }
+
+        // 2. Tự động tìm ưu đãi tốt nhất đang mở (gồm cả khuyến mãi theo sản phẩm & voucher hóa đơn đủ điều kiện)
+        ProductOfferInfo? bestOffer = null;
+        foreach (var promo in promotions)
+        {
+            var candidate = EvaluatePromotionForProduct(promo, product.ProductID, originalTotal, quantity, isAppliedInCart: false);
+            if (candidate is null)
+                continue;
+
+            if (bestOffer is null || candidate.DiscountAmount > bestOffer.DiscountAmount)
+            {
+                bestOffer = candidate;
+            }
+        }
+
+        return bestOffer;
+    }
+
+    private static ProductOfferInfo? EvaluatePromotionForProduct(
+        Promotion promo,
+        int productId,
+        decimal originalTotal,
+        int quantity,
+        bool isAppliedInCart)
+    {
+        ProductOfferInfo? best = null;
+
+        // 1. Kiểm tra khuyến mãi trực tiếp theo sản phẩm (PromotionProducts)
+        var condition = promo.PromotionProducts.FirstOrDefault(pp => pp.ProductID == productId);
+        if (condition is not null)
+        {
+            var discount = WebCartService.CalculateProductLineDiscount(condition, originalTotal, quantity);
+            if (discount > 0)
+            {
+                var badgeLabel = condition.DiscountAmount is > 0
+                    ? (condition.DiscountAmount.Value >= 1000m
+                        ? $"-{condition.DiscountAmount.Value / 1000m:0.#}K"
+                        : $"-{Math.Round(discount * 100m / originalTotal, 0, MidpointRounding.AwayFromZero):0}%")
+                    : $"-{condition.DiscountPercent:0.##}%";
+
+                best = BuildOfferInfo(promo, originalTotal, discount, badgeLabel, isAppliedInCart, isVoucherOffer: false);
+            }
+        }
+
+        // 2. Kiểm tra voucher hóa đơn công khai (PromotionInvoice) nếu giá món đã đạt mức đơn tối thiểu
+        if (promo.PromotionInvoice is { } inv
+            && (inv.MinCustomerTotalSpent is null || inv.MinCustomerTotalSpent <= 0)
+            && (inv.UsageLimit is null || inv.UsedCount < inv.UsageLimit)
+            && originalTotal >= inv.MinOrderAmount)
+        {
+            decimal invDiscount;
+            if (inv.DiscountAmount is > 0)
+            {
+                invDiscount = inv.DiscountAmount.Value;
+            }
+            else
+            {
+                invDiscount = originalTotal * inv.DiscountPercent / 100m;
+                if (inv.MaxDiscountAmount is > 0)
+                    invDiscount = Math.Min(invDiscount, inv.MaxDiscountAmount.Value);
+            }
+
+            invDiscount = Math.Min(originalTotal, Math.Round(invDiscount, 0, MidpointRounding.AwayFromZero));
+            if (invDiscount > 0 && (best is null || invDiscount > best.DiscountAmount))
+            {
+                var badgeLabel = inv.DiscountAmount is > 0
+                    ? $"Voucher -{FormatCompactMoney(inv.DiscountAmount.Value)}"
+                    : $"Voucher -{inv.DiscountPercent:0.##}%";
+
+                best = BuildOfferInfo(promo, originalTotal, invDiscount, badgeLabel, isAppliedInCart, isVoucherOffer: true);
+            }
+        }
+
+        return best;
+    }
+
+    private static ProductOfferInfo BuildOfferInfo(
+        Promotion promo,
+        decimal originalTotal,
+        decimal discountAmount,
+        string badgeLabel,
+        bool isAppliedInCart,
+        bool isVoucherOffer)
+    {
+        var finalTotal = Math.Max(0m, originalTotal - discountAmount);
+        var effectivePercent = originalTotal > 0
+            ? Math.Round(discountAmount * 100m / originalTotal, 0, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        return new ProductOfferInfo(
+            promo,
+            originalTotal,
+            discountAmount,
+            finalTotal,
+            effectivePercent,
+            badgeLabel,
+            isAppliedInCart,
+            isVoucherOffer);
+    }
+
+    private decimal GetEffectiveUnitPrice(Product product) =>
+        GetProductOffer(product)?.FinalTotal ?? product.Price;
+
+    private static string FormatCompactMoney(decimal amount) =>
+        amount >= 1000m && amount % 1000m == 0
+            ? $"{amount / 1000m:0.#}K"
+            : $"{amount:N0}đ";
+
+    private void ToggleDiscountedFilter()
+    {
+        onlyDiscounted = !onlyDiscounted;
+        if (onlyDiscounted)
+            selectedCategoryId = 0;
+    }
 
     private Product? selectedProduct;
     private int modalQuantity = 1;
@@ -824,7 +1026,9 @@ else
         get
         {
             var query = products.AsEnumerable();
-            if (selectedCategoryId > 0)
+            if (onlyDiscounted)
+                query = query.Where(p => GetProductOffer(p) is not null);
+            else if (selectedCategoryId > 0)
                 query = query.Where(p => p.CategoryID == selectedCategoryId);
 
             if (!string.IsNullOrWhiteSpace(searchQuery))
@@ -836,8 +1040,8 @@ else
 
             return sortOrder switch
             {
-                "price-asc" => query.OrderBy(p => p.Price),
-                "price-desc" => query.OrderByDescending(p => p.Price),
+                "price-asc" => query.OrderBy(GetEffectiveUnitPrice),
+                "price-desc" => query.OrderByDescending(GetEffectiveUnitPrice),
                 _ => query
             };
         }
@@ -934,6 +1138,7 @@ else
     {
         searchQuery = string.Empty;
         selectedCategoryId = 0;
+        onlyDiscounted = false;
         sortOrder = "default";
     }
 
@@ -948,16 +1153,39 @@ else
         if (selectedProduct is null || selectedProduct.Quantity <= 0 || modalQuantity <= 0)
             return;
 
+        var offer = GetProductOffer(selectedProduct, modalQuantity);
         CartService.AddItem(selectedProduct, modalQuantity);
-        ShowToast($"Đã thêm {modalQuantity} × {selectedProduct.ProductName} vào giỏ hàng.");
+        var autoApplied = TryAutoApplyProductOffer(offer);
+        ShowToast(autoApplied
+            ? $"Đã thêm {modalQuantity} × {selectedProduct.ProductName} & áp dụng giảm {offer!.BadgeLabel}!"
+            : $"Đã thêm {modalQuantity} × {selectedProduct.ProductName} vào giỏ hàng.");
         selectedProduct = null;
     }
 
     private void QuickAddToCart(Product product)
     {
         if (product.Quantity <= 0) return;
+        var offer = GetProductOffer(product, 1);
         CartService.AddItem(product, 1);
-        ShowToast($"Đã thêm {product.ProductName} vào giỏ hàng.");
+        var autoApplied = TryAutoApplyProductOffer(offer);
+        ShowToast(autoApplied
+            ? $"Đã thêm {product.ProductName} & áp dụng giảm {offer!.BadgeLabel}!"
+            : $"Đã thêm {product.ProductName} vào giỏ hàng.");
+    }
+
+    private bool TryAutoApplyProductOffer(ProductOfferInfo? offer)
+    {
+        if (offer is null || offer.DiscountAmount <= 0 || !string.IsNullOrEmpty(CartService.AppliedVoucherCode))
+            return false;
+
+        if (CartService.ApplyPromotion(offer.Promotion))
+        {
+            voucherAppliedSuccess = true;
+            voucherMessage = $"Đã tự động áp dụng ưu đãi {offer.Promotion.PromotionCode} ({offer.BadgeLabel})!";
+            return true;
+        }
+
+        return false;
     }
 
     private void ClearCart()

@@ -322,6 +322,20 @@ body, html {
     box-shadow: 0 4px 12px rgba(231, 111, 81, 0.25);
 }
 
+.category-pill.sale-filter-pill {
+    background: #FEF2F2;
+    color: #DC2626;
+    border-color: #FECACA;
+    font-weight: 700;
+}
+
+.category-pill.sale-filter-pill.active {
+    background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+    color: #FFFFFF;
+    border-color: #DC2626;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
+}
+
 /* 4. Product 2-Column Grid */
 .products-grid-section {
     padding: 0 18px 20px;
@@ -432,17 +446,107 @@ body, html {
     height: 35px;
 }
 
+.mobile-product-card.has-discount {
+    border-color: #FECACA;
+}
+
+.mobile-discount-badge {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 7px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
+    z-index: 2;
+}
+
+.mobile-discount-badge.is-voucher {
+    background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35);
+}
+
+.mobile-discount-badge-lg {
+    left: 12px;
+    top: 12px;
+    bottom: auto;
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 9px;
+}
+
 .product-price-row {
     margin-top: auto;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
+    gap: 6px;
 }
 
 .product-price {
     font-size: 14px;
     font-weight: 800;
     color: var(--bk-primary);
+}
+
+.product-price.is-sale {
+    font-size: 15px;
+    font-weight: 800;
+    color: #DC2626;
+    line-height: 1.15;
+}
+
+.mobile-price-stack {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.mobile-price-orig-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+.mobile-original-price {
+    font-size: 10px;
+    color: #9C8E84;
+    font-weight: 500;
+    text-decoration: line-through;
+}
+
+.mobile-save-pill {
+    font-size: 9px;
+    font-weight: 800;
+    color: #DC2626;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 4px;
+    padding: 1px 4px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.mobile-modal-promo-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #B91C1C;
+    font-size: 12px;
+    line-height: 1.4;
+    margin-bottom: 12px;
 }
 
 .btn-quick-add {

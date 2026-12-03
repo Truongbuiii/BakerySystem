@@ -181,12 +181,62 @@
     position: absolute;
     left: 6px;
     top: 6px;
-    padding: 1px 6px;
-    border-radius: 9999px;
-    font-size: 0.65rem;
-    font-weight: 700;
-    background: #dc2626;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
     color: #ffffff;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
+    z-index: 2;
+}
+
+.shop-discount-tag.is-voucher {
+    background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35);
+}
+
+.shop-discount-tag-lg {
+    left: 10px;
+    top: 10px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+}
+
+.shop-product-card.has-discount {
+    border-color: #fecaca;
+}
+
+.shop-product-card.has-discount:hover {
+    border-color: #f87171;
+    box-shadow: 0 6px 16px rgba(220, 38, 38, 0.1);
+}
+
+.shop-sale-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-color: #fecaca !important;
+    background: #fef2f2 !important;
+    color: #dc2626 !important;
+    font-weight: 700 !important;
+}
+
+.shop-sale-filter-pill:hover {
+    background: #fee2e2 !important;
+    border-color: #f87171 !important;
+    color: #b91c1c !important;
+}
+
+.shop-sale-filter-pill.active {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
 }
 
 .shop-card-selected-badge {
@@ -225,16 +275,88 @@
 
 .shop-card-price-row {
     display: flex;
-    align-items: baseline;
+    align-items: flex-end;
     justify-content: space-between;
     gap: 0.35rem;
     margin-bottom: 0.45rem;
+    min-height: 30px;
+}
+
+.shop-card-price-block {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.shop-card-price-sale-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.25rem;
+    line-height: 1.15;
 }
 
 .shop-card-price {
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: 0.84rem;
+    font-weight: 800;
     color: #8B5E3C;
+}
+
+.shop-card-price.is-sale {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: #dc2626;
+}
+
+.shop-card-price-orig-line {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    margin-top: 1px;
+}
+
+.shop-card-original-price {
+    font-size: 0.67rem;
+    color: #94a3b8;
+    font-weight: 500;
+    text-decoration: line-through;
+}
+
+.shop-card-save-pill {
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: #dc2626;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 4px;
+    padding: 0 4px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.shop-modal-sale-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    font-size: 0.7rem;
+    font-weight: 800;
+}
+
+.shop-modal-promo-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.74rem;
+    line-height: 1.35;
 }
 
 .shop-card-stock {

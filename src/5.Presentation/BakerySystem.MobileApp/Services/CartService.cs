@@ -86,10 +86,7 @@ public class CartService
                 if (condition is null)
                     continue;
 
-                var discount = item.SubTotal * (condition.DiscountPercent / 100m);
-                if (condition.MaxDiscountAmount is > 0)
-                    discount = Math.Min(discount, condition.MaxDiscountAmount.Value);
-                discountTotal += Math.Min(item.SubTotal, discount);
+                discountTotal += CalculateProductLineDiscount(condition, item.SubTotal, item.Quantity);
             }
 
             return Math.Min(Math.Max(0, SubTotalAmount - InvoiceDiscountAmount), discountTotal);
@@ -100,20 +97,39 @@ public class CartService
 
     public decimal FinalAmount => Math.Max(0, SubTotalAmount - DiscountAmount);
 
+    public Promotion? AppliedPromotion => appliedPromotion;
+
     public decimal GetProductDiscountPercent(int productId) => appliedPromotion?.PromotionProducts
         .FirstOrDefault(item => item.ProductID == productId)?.DiscountPercent ?? 0;
 
-    public decimal GetProductDiscountAmount(int productId, decimal lineSubtotal)
+    public decimal GetProductDiscountAmount(int productId, decimal lineSubtotal, int quantity = 1)
     {
         var condition = appliedPromotion?.PromotionProducts
             .FirstOrDefault(item => item.ProductID == productId);
         if (condition is null || lineSubtotal <= 0)
             return 0;
 
-        var discount = lineSubtotal * condition.DiscountPercent / 100m;
-        if (condition.MaxDiscountAmount is > 0)
-            discount = Math.Min(discount, condition.MaxDiscountAmount.Value);
-        return Math.Min(lineSubtotal, discount);
+        return CalculateProductLineDiscount(condition, lineSubtotal, quantity);
+    }
+
+    public static decimal CalculateProductLineDiscount(PromotionProduct condition, decimal lineSubtotal, int quantity = 1)
+    {
+        if (lineSubtotal <= 0 || quantity <= 0)
+            return 0;
+
+        decimal discount;
+        if (condition.DiscountAmount is > 0)
+        {
+            discount = condition.DiscountAmount.Value * quantity;
+        }
+        else
+        {
+            discount = lineSubtotal * condition.DiscountPercent / 100m;
+            if (condition.MaxDiscountAmount is > 0)
+                discount = Math.Min(discount, condition.MaxDiscountAmount.Value);
+        }
+
+        return Math.Min(lineSubtotal, Math.Round(discount, 0, MidpointRounding.AwayFromZero));
     }
 
     public string AppliedPromotionSummary
@@ -247,12 +263,9 @@ public class CartService
         NotifyStateChanged();
     }
 
-    public async Task<bool> ApplyVoucherAsync(string code)
+    public bool ApplyPromotion(Promotion promo)
     {
-        if (string.IsNullOrWhiteSpace(code)) return false;
-
-        var promo = await _apiClient.FindPromotionAsync(code);
-        if (promo is null || (promo.PromotionInvoice is null && promo.PromotionProducts.Count == 0))
+        if (promo.PromotionInvoice is null && promo.PromotionProducts.Count == 0)
             return false;
 
         AppliedVoucherCode = promo.PromotionCode;
@@ -263,13 +276,26 @@ public class CartService
             ?? 0;
         FixedDiscountAmount = promo.PromotionInvoice?.DiscountAmount is > 0
             ? promo.PromotionInvoice.DiscountAmount.Value
-            : null;
+            : promo.PromotionProducts.FirstOrDefault()?.DiscountAmount is > 0
+                ? promo.PromotionProducts.First().DiscountAmount!.Value
+                : null;
         MaxDiscountAmount = promo.PromotionInvoice?.MaxDiscountAmount
             ?? promo.PromotionProducts.FirstOrDefault()?.MaxDiscountAmount
             ?? 0;
         MinOrderAmount = promo.PromotionInvoice?.MinOrderAmount ?? 0;
         NotifyStateChanged();
         return true;
+    }
+
+    public async Task<bool> ApplyVoucherAsync(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return false;
+
+        var promo = await _apiClient.FindPromotionAsync(code);
+        if (promo is null)
+            return false;
+
+        return ApplyPromotion(promo);
     }
 
     public Task<Order?> PlaceOrderAsync(string receiverName, string phone, string address, string note, string paymentMethod)
