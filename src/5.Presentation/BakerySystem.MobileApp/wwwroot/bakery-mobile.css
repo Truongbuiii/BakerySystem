@@ -897,6 +897,54 @@ body, html {
     background: #FFFAF8;
 }
 
+.voucher-ticket.is-ineligible {
+    opacity: 0.72;
+    background: #FAF8F5;
+    border-color: #E7E0D8;
+}
+
+.voucher-ticket.is-ineligible .voucher-stub {
+    background: linear-gradient(135deg, #B8AEA4 0%, #9E948A 100%);
+}
+
+.voucher-eligible-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #ECFDF5;
+    color: #059669;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.voucher-ineligible-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #FEF3C7;
+    color: #B45309;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.btn-voucher-disabled {
+    background: #E7E0D8;
+    color: #8C8177;
+    border: none;
+    border-radius: var(--bk-radius-full);
+    padding: 6px 11px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: not-allowed;
+    white-space: nowrap;
+}
+
 .voucher-stub {
     width: 90px;
     background: linear-gradient(135deg, #E76F51 0%, #F4A261 100%);

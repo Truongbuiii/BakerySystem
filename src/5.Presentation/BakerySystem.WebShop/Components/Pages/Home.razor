@@ -384,6 +384,9 @@ else
 
                         @if (!string.IsNullOrEmpty(CartService.AppliedVoucherCode))
                         {
+                            var appliedEligibility = CartService.AppliedPromotion is not null
+                                ? GetVoucherEligibility(CartService.AppliedPromotion)
+                                : null;
                             <div class="shop-alert-inline is-info mb-2 flex items-center justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="font-bold">Mã: @CartService.AppliedVoucherCode</div>
@@ -394,6 +397,12 @@ else
                                     Bỏ mã
                                 </button>
                             </div>
+                            @if (appliedEligibility is not null && !appliedEligibility.IsEligible && !string.IsNullOrEmpty(appliedEligibility.Reason))
+                            {
+                                <div class="shop-alert-inline is-warning mb-2">
+                                    Mã <strong>@CartService.AppliedVoucherCode</strong> hiện chưa áp dụng được: @appliedEligibility.Reason.
+                                </div>
+                            }
                         }
 
                         <div class="flex gap-2">
@@ -682,16 +691,19 @@ else
                 }
                 else
                 {
-                    @foreach (var promo in promotions)
+                    @foreach (var entry in GetSortedVoucherEntries())
                     {
+                        var promo = entry.Promotion;
+                        var eligibility = entry.Eligibility;
                         var isApplied = CartService.AppliedVoucherCode.Equals(promo.PromotionCode, StringComparison.OrdinalIgnoreCase);
+                        var isDisabled = !isApplied && !eligibility.IsEligible;
                         var inv = promo.PromotionInvoice;
                         var firstProd = promo.PromotionProducts.FirstOrDefault();
                         var badgeLabel = inv?.DiscountAmount is > 0
                             ? $"{inv.DiscountAmount.Value / 1000m:0.#}K"
                             : $"{(inv?.DiscountPercent ?? firstProd?.DiscountPercent ?? 0):0.##}%";
 
-                        <div class="shop-voucher-card @(isApplied ? "is-active" : "")">
+                        <div class="shop-voucher-card @(isApplied ? "is-active" : "") @(isDisabled ? "is-ineligible" : "")">
                             <div class="shop-voucher-stub">
                                 <span class="text-base font-bold">@badgeLabel</span>
                                 <span class="text-[10px] uppercase tracking-wider">GIẢM</span>
@@ -714,6 +726,20 @@ else
                                             <span>Áp dụng: @names</span>
                                         }
                                     </div>
+                                    @if (eligibility.IsEligible && eligibility.EstimatedDiscount > 0)
+                                    {
+                                        <div class="shop-voucher-eligible-note">
+                                            <iconify-icon icon="solar:check-circle-bold"></iconify-icon>
+                                            <span>Giảm ngay @($"{eligibility.EstimatedDiscount:N0}đ") cho giỏ hàng</span>
+                                        </div>
+                                    }
+                                    else if (!string.IsNullOrEmpty(eligibility.Reason))
+                                    {
+                                        <div class="shop-voucher-ineligible-note">
+                                            <iconify-icon icon="solar:danger-triangle-bold"></iconify-icon>
+                                            <span>@eligibility.Reason</span>
+                                        </div>
+                                    }
                                     <div class="text-[10px] text-slate-400 mt-1">
                                         Mã: <strong class="font-mono text-primary">@promo.PromotionCode</strong>
                                         &bull; HSD: @promo.EndDate.ToString("dd/MM/yyyy")
@@ -735,11 +761,17 @@ else
                                             Đang chọn
                                         </button>
                                     }
-                                    else
+                                    else if (eligibility.IsEligible)
                                     {
                                         <button type="button" class="bakery-btn bakery-btn-primary bakery-btn-sm"
                                                 @onclick="() => UseVoucherFromModal(promo)">
                                             Dùng ngay
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="shop-voucher-disabled-btn" disabled title="@eligibility.Reason">
+                                            Chưa đủ ĐK
                                         </button>
                                     }
                                 </div>
@@ -1195,6 +1227,90 @@ else
         checkoutError = null;
     }
 
+    private sealed record VoucherEligibility(bool IsEligible, string? Reason, decimal EstimatedDiscount);
+    private sealed record VoucherEntry(Promotion Promotion, VoucherEligibility Eligibility);
+
+    private IEnumerable<VoucherEntry> GetSortedVoucherEntries() =>
+        promotions
+            .Select(p => new VoucherEntry(p, GetVoucherEligibility(p)))
+            .OrderByDescending(x => CartService.AppliedVoucherCode.Equals(x.Promotion.PromotionCode, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(x => x.Eligibility.IsEligible)
+            .ThenByDescending(x => x.Eligibility.EstimatedDiscount);
+
+    private VoucherEligibility GetVoucherEligibility(Promotion promo)
+    {
+        if (!CartService.Items.Any())
+            return new VoucherEligibility(false, "Thêm bánh vào giỏ để dùng mã này", 0m);
+
+        var subtotal = CartService.SubTotalAmount;
+        decimal estimatedDiscount = 0m;
+        string? invoiceReason = null;
+
+        if (promo.PromotionInvoice is { } inv)
+        {
+            if (inv.UsageLimit is not null && inv.UsedCount >= inv.UsageLimit)
+            {
+                invoiceReason = "Mã đã hết lượt sử dụng";
+            }
+            else if (inv.MinCustomerTotalSpent is > 0)
+            {
+                var customerSpent = customerProfile is not null
+                    ? customerOrders.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.FinalAmount)
+                    : 0m;
+                if (customerProfile is null || customerSpent < inv.MinCustomerTotalSpent.Value)
+                {
+                    invoiceReason = $"Dành cho khách đã mua từ {inv.MinCustomerTotalSpent.Value:N0}đ";
+                }
+            }
+
+            if (invoiceReason is null && subtotal < inv.MinOrderAmount)
+            {
+                invoiceReason = $"Cần mua thêm {(inv.MinOrderAmount - subtotal):N0}đ (đơn từ {inv.MinOrderAmount:N0}đ)";
+            }
+
+            if (invoiceReason is null)
+            {
+                decimal invDiscount;
+                if (inv.DiscountAmount is > 0)
+                {
+                    invDiscount = inv.DiscountAmount.Value;
+                }
+                else
+                {
+                    invDiscount = subtotal * inv.DiscountPercent / 100m;
+                    if (inv.MaxDiscountAmount is > 0)
+                        invDiscount = Math.Min(invDiscount, inv.MaxDiscountAmount.Value);
+                }
+                estimatedDiscount += Math.Min(subtotal, Math.Round(invDiscount, 0, MidpointRounding.AwayFromZero));
+            }
+        }
+
+        if (promo.PromotionProducts.Count > 0)
+        {
+            decimal prodDiscount = 0m;
+            foreach (var item in CartService.Items)
+            {
+                var cond = promo.PromotionProducts.FirstOrDefault(pp => pp.ProductID == item.ProductID);
+                if (cond is null) continue;
+                prodDiscount += WebCartService.CalculateProductLineDiscount(cond, item.SubTotal, item.Quantity);
+            }
+
+            if (prodDiscount > 0)
+            {
+                estimatedDiscount = Math.Min(subtotal, estimatedDiscount + prodDiscount);
+            }
+            else if (promo.PromotionInvoice is null)
+            {
+                return new VoucherEligibility(false, "Giỏ hàng chưa có món áp dụng mã này", 0m);
+            }
+        }
+
+        if (estimatedDiscount <= 0)
+            return new VoucherEligibility(false, invoiceReason ?? "Đơn hàng chưa đủ điều kiện áp dụng", 0m);
+
+        return new VoucherEligibility(true, null, estimatedDiscount);
+    }
+
     private async Task ApplyVoucherByCodeAsync()
     {
         if (string.IsNullOrWhiteSpace(voucherInput))
@@ -1204,29 +1320,49 @@ else
             return;
         }
 
-        var ok = await CartService.ApplyVoucherAsync(voucherInput, CustomerOrderService);
-        if (ok)
-        {
-            voucherAppliedSuccess = true;
-            voucherMessage = $"Đã áp dụng mã {CartService.AppliedVoucherCode}!";
-            ShowToast($"Đã áp dụng mã {CartService.AppliedVoucherCode}!");
-            voucherInput = string.Empty;
-        }
-        else
+        var promo = await CustomerOrderService.FindPromotionByCodeAsync(voucherInput.Trim());
+        if (promo is null)
         {
             voucherAppliedSuccess = false;
             voucherMessage = "Mã voucher không hợp lệ, đã hết hạn hoặc hết lượt sử dụng.";
+            return;
+        }
+
+        var eligibility = GetVoucherEligibility(promo);
+        if (!eligibility.IsEligible)
+        {
+            voucherAppliedSuccess = false;
+            voucherMessage = $"Chưa đủ điều kiện dùng mã {promo.PromotionCode}: {eligibility.Reason}.";
+            ShowToast(eligibility.Reason ?? "Đơn hàng chưa đủ điều kiện áp dụng mã này.");
+            return;
+        }
+
+        if (CartService.ApplyPromotion(promo))
+        {
+            voucherAppliedSuccess = true;
+            voucherMessage = $"Đã áp dụng mã {promo.PromotionCode} (giảm {eligibility.EstimatedDiscount:N0}đ)!";
+            ShowToast($"Đã áp dụng mã {promo.PromotionCode} (-{eligibility.EstimatedDiscount:N0}đ)!");
+            voucherInput = string.Empty;
         }
     }
 
     private void UseVoucherFromModal(Promotion promo)
     {
+        var eligibility = GetVoucherEligibility(promo);
+        if (!eligibility.IsEligible)
+        {
+            voucherAppliedSuccess = false;
+            voucherMessage = $"Chưa đủ điều kiện dùng mã {promo.PromotionCode}: {eligibility.Reason}.";
+            ShowToast(eligibility.Reason ?? "Đơn hàng chưa đủ điều kiện áp dụng mã này.");
+            return;
+        }
+
         if (CartService.ApplyPromotion(promo))
         {
             voucherAppliedSuccess = true;
-            voucherMessage = $"Đã áp dụng mã {promo.PromotionCode}!";
+            voucherMessage = $"Đã áp dụng mã {promo.PromotionCode} (giảm {eligibility.EstimatedDiscount:N0}đ)!";
             isVoucherModalOpen = false;
-            ShowToast($"Đã áp dụng mã {promo.PromotionCode}!");
+            ShowToast($"Đã áp dụng mã {promo.PromotionCode} (-{eligibility.EstimatedDiscount:N0}đ)!");
         }
     }
 
