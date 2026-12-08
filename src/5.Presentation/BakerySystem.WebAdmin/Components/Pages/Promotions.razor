@@ -3,6 +3,7 @@
 @attribute [Authorize(Roles = "Admin")]
 @inject PromotionService PromotionManager
 @inject InventoryService InventoryManager
+@inject IBakeryDbContext DbContext
 @inject IJSRuntime JS
 
 <PageTitle>Khuyến mãi | BakerySystem</PageTitle>
@@ -166,7 +167,7 @@
                                             <span class="icon">🧾</span>
                                             <div class="text-wrap">
                                                 <strong class="title">Theo tổng đơn</strong>
-                                                <span class="desc">Voucher theo giá trị đơn</span>
+                                                <span class="desc">Theo giá trị đơn</span>
                                             </div>
                                         </div>
                                         <div class="promotion-type-radio-dot"></div>
@@ -178,7 +179,7 @@
                                             <span class="icon">🍰</span>
                                             <div class="text-wrap">
                                                 <strong class="title">Theo món bánh</strong>
-                                                <span class="desc">Chỉnh % riêng từng món</span>
+                                                <span class="desc">Giảm từng món</span>
                                             </div>
                                         </div>
                                         <div class="promotion-type-radio-dot"></div>
@@ -189,8 +190,8 @@
                                         <div class="promotion-type-card-content">
                                             <span class="icon">👑</span>
                                             <div class="text-wrap">
-                                                <strong class="title">Khách hàng / Tự do</strong>
-                                                <span class="desc">Theo chi tiêu tích lũy</span>
+                                                <strong class="title">Khách VIP</strong>
+                                                <span class="desc">Theo chi tiêu</span>
                                             </div>
                                         </div>
                                         <div class="promotion-type-radio-dot"></div>
@@ -222,6 +223,21 @@
                                                     <button type="button" class="promotion-preset-chip @(minCustomerTotalSpent == 5000000 ? "active" : "")" @onclick="() => minCustomerTotalSpent = 5000000">Từ 5 triệu</button>
                                                 </div>
                                             }
+                                            <div class="promotion-vip-preview @(minCustomerTotalSpent <= 0 || EligibleVipCustomerCount > 0 ? "is-ready" : "is-empty")">
+                                                <iconify-icon icon="@(minCustomerTotalSpent <= 0 || EligibleVipCustomerCount > 0 ? "solar:users-group-rounded-bold" : "solar:info-circle-bold")"></iconify-icon>
+                                                @if (minCustomerTotalSpent <= 0)
+                                                {
+                                                    <span>Áp dụng tự do cho <strong>toàn bộ khách hàng</strong>.</span>
+                                                }
+                                                else if (EligibleVipCustomerCount > 0)
+                                                {
+                                                    <span>Hiện có <strong>@EligibleVipCustomerCount khách hàng</strong> đạt mốc chi tiêu hoàn tất từ <strong>@minCustomerTotalSpent.ToString("N0") đ</strong>.</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>Chưa có khách hàng nào đạt mốc <strong>@minCustomerTotalSpent.ToString("N0") đ</strong> (tính theo đơn hoàn tất).</span>
+                                                }
+                                            </div>
                                         </div>
                                     }
 
@@ -980,6 +996,10 @@
     private bool isImportModalOpen;
     private string? importMessage;
     private bool importSucceeded;
+    private List<decimal> customerCompletedSpends = [];
+
+    private int EligibleVipCustomerCount =>
+        customerCompletedSpends.Count(spent => spent >= minCustomerTotalSpent);
 
     private void CloseImportModal()
     {
@@ -1118,6 +1138,12 @@
         products = await InventoryManager.GetProductsAsync();
         categories = await InventoryManager.GetCategoriesAsync();
         usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+        customerCompletedSpends = await DbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed)
+            .GroupBy(o => o.CustomerID)
+            .Select(g => g.Sum(o => o.FinalAmount))
+            .ToListAsync();
         selectedPromotion = campaigns.FirstOrDefault();
         if (EditPromotionId is int editId)
         {
