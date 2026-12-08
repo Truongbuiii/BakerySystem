@@ -8493,3 +8493,142 @@ html.dark .bakery-header-time-val {
     font-size: 0.7rem !important;
     white-space: nowrap !important;
 }
+
+
+/* Polish Add/Edit Promotion modal: crisp 3-card selector without ellipsis clipping, clean field spacing, and VIP count preview */
+.promotion-form-modal .promotion-form-section label,
+.promotion-form-modal .promotion-date-panel label {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.35rem !important;
+    margin-bottom: 0 !important;
+}
+
+.promotion-form-modal .promotion-form-section label > small,
+.promotion-form-modal .promotion-date-panel label > small {
+    display: block !important;
+    line-height: 1.35 !important;
+    margin-top: 0.1rem !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 .promotion-type-card {
+    padding: 0.6rem 0.65rem !important;
+    gap: 0.4rem !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 .promotion-type-card-content {
+    gap: 0.45rem !important;
+    min-width: 0 !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 .promotion-type-card-content .icon {
+    font-size: 1.05rem !important;
+    flex-shrink: 0 !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 .promotion-type-card-content .title {
+    font-size: 0.8rem !important;
+    line-height: 1.25 !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 .promotion-type-card-content .desc {
+    font-size: 0.7rem !important;
+}
+
+.promotion-type-grid.promotion-type-grid-3 .promotion-type-radio-dot {
+    width: 16px !important;
+    height: 16px !important;
+    flex-shrink: 0 !important;
+}
+
+.promotion-vip-preview {
+    margin-top: 0.6rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 9px;
+    font-size: 0.74rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    line-height: 1.35;
+}
+
+.promotion-vip-preview.is-ready {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+}
+
+.promotion-vip-preview.is-empty {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+html.dark .promotion-vip-preview.is-ready {
+    background: rgba(6, 95, 70, 0.25);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #6ee7b7;
+}
+
+html.dark .promotion-vip-preview.is-empty {
+    background: rgba(146, 64, 14, 0.25);
+    border-color: rgba(245, 158, 11, 0.4);
+    color: #fcd34d;
+}
+
+
+/* Shared Breadcrumb styling across all WebAdmin pages (prevents default blue underlined links) */
+.bakery-breadcrumb {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.4rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 500 !important;
+    color: #64748b !important;
+    margin-bottom: 0.35rem !important;
+}
+
+.bakery-breadcrumb-link {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.3rem !important;
+    color: #64748b !important;
+    text-decoration: none !important;
+    transition: color 0.15s ease !important;
+}
+
+.bakery-breadcrumb-link:hover {
+    color: #2563eb !important;
+    text-decoration: none !important;
+}
+
+.bakery-breadcrumb-link iconify-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 0.9rem !important;
+    line-height: 1 !important;
+}
+
+.bakery-breadcrumb-current {
+    color: #1e293b !important;
+    font-weight: 600 !important;
+}
+
+html.dark .bakery-breadcrumb,
+html.dark .bakery-breadcrumb-link {
+    color: #94a3b8 !important;
+}
+
+html.dark .bakery-breadcrumb-link:hover {
+    color: #60a5fa !important;
+}
+
+html.dark .bakery-breadcrumb-current {
+    color: #e2e8f0 !important;
+}

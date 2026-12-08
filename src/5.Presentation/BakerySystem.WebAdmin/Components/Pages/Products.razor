@@ -14,13 +14,13 @@
     <!-- 1. Breadcrumb & Page Header -->
     <div class="bakery-page-header">
         <div style="max-width: 650px;">
-            <div class="flex items-center gap-2 text-xs font-medium text-slate-500 mb-1">
-                <a href="/" class="hover:text-primary transition-colors flex items-center gap-1">
-                    <iconify-icon icon="solar:home-2-linear" class="text-sm"></iconify-icon>
-                    Tổng quan
+            <div class="bakery-breadcrumb">
+                <a href="/" class="bakery-breadcrumb-link">
+                    <iconify-icon icon="solar:home-2-linear"></iconify-icon>
+                    <span>Tổng quan</span>
                 </a>
                 <span>/</span>
-                <span class="text-slate-800 dark:text-slate-200 font-semibold">Menu & Bánh ngọt</span>
+                <span class="bakery-breadcrumb-current">Menu &amp; Bánh ngọt</span>
             </div>
             <AuthorizeView Roles="Admin">
                 <Authorized>

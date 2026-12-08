@@ -6,32 +6,29 @@
 @inject ReportService ReportService
 @inject IJSRuntime JS
 
-<PageTitle>Báo Cáo &amp; Thống Kê Mainform | BakeryAdmin</PageTitle>
+<PageTitle>Báo Cáo &amp; Thống Kê | BakeryAdmin</PageTitle>
 
 <div class="reports-page">
     <!-- HEADER -->
-    <div class="bakery-page-header pb-2 border-b border-border dark:border-darkborder flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-            <div class="flex items-center gap-2 text-xs text-slate-500 mb-1">
-                <a href="/" class="hover:text-primary transition-colors flex items-center gap-1">
-                    <iconify-icon icon="solar:home-2-linear" class="text-sm"></iconify-icon>
-                    Trang chủ
+    <div class="bakery-page-header">
+        <div style="max-width: 680px;">
+            <div class="bakery-breadcrumb">
+                <a href="/" class="bakery-breadcrumb-link">
+                    <iconify-icon icon="solar:home-2-linear"></iconify-icon>
+                    <span>Tổng quan</span>
                 </a>
                 <span>/</span>
-                <span class="text-slate-800 dark:text-slate-200 font-semibold">Báo cáo &amp; Thống kê</span>
+                <span class="bakery-breadcrumb-current">Báo cáo &amp; Thống kê</span>
             </div>
-            <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5 mb-1">
-                <span class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 flex items-center justify-center shrink-0">
-                    <iconify-icon icon="solar:chart-2-bold" class="text-xl"></iconify-icon>
-                </span>
+            <h2 class="text-xl sm:text-2xl font-bold text-dark dark:text-white mb-1">
                 Báo Cáo &amp; Thống Kê Kinh Doanh
             </h2>
-            <p class="text-xs sm:text-sm text-slate-500 mb-0">
-                Chọn danh mục hoặc sản phẩm ở danh sách bên trái để xem chi tiết doanh thu theo từng quý và biểu đồ trực quan ở bên phải.
+            <p class="text-xs sm:text-sm text-bodytext mb-0">
+                Chọn sản phẩm, quý hoặc kênh bán ở danh sách bên trái để xem chi tiết doanh thu và biểu đồ trực quan ở bên phải.
             </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="bakery-page-actions">
             <button type="button"
                     class="bakery-btn bakery-btn-outline bakery-btn-sm"
                     @onclick="LoadReportDataAsync"
@@ -239,7 +236,7 @@
                     </div>
                 </button>
 
-                <button type="button" class="rpt-kpi-card @(masterTab == "products" ? "is-active-kpi" : "")"
+                <button type="button" class="rpt-kpi-card @(masterTab == "products" && productSort != "slow_asc" ? "is-active-kpi" : "")"
                         @onclick='() => JumpToTopProducts("profit")'>
                     <div class="rpt-kpi-top">
                         <div>
@@ -271,8 +268,8 @@
                     </div>
                 </button>
 
-                <button type="button" class="rpt-kpi-card @(masterTab == "categories" ? "is-active-kpi" : "")"
-                        @onclick="SelectCategoriesOverview">
+                <button type="button" class="rpt-kpi-card @(masterTab == "products" && productSort == "slow_asc" ? "is-active-kpi" : "")"
+                        @onclick="JumpToSlowStockProducts">
                     <div class="rpt-kpi-top">
                         <div>
                             <div class="rpt-kpi-label">Chi nhập kho &amp; Tồn kho</div>
@@ -309,11 +306,6 @@
                                     @onclick='() => SwitchMasterTab("quarters")'>
                                 <iconify-icon icon="solar:calendar-mark-bold"></iconify-icon>
                                 <span>Theo Quý</span>
-                            </button>
-                            <button type="button" role="tab" class="rpt-master-tab @(masterTab == "categories" ? "is-active" : "")"
-                                    @onclick='() => SwitchMasterTab("categories")'>
-                                <iconify-icon icon="solar:pie-chart-2-bold"></iconify-icon>
-                                <span>Loại bánh</span>
                             </button>
                             <button type="button" role="tab" class="rpt-master-tab @(masterTab == "channels" ? "is-active" : "")"
                                     @onclick='() => SwitchMasterTab("channels")'>
@@ -443,49 +435,6 @@
                                 </button>
                             }
                         }
-                        else if (masterTab == "categories")
-                        {
-                            <button type="button"
-                                    class="rpt-master-item is-pinned @(selectedCategoryId is null ? "is-selected" : "")"
-                                    @onclick="SelectCategoriesOverview">
-                                <div class="rpt-item-main">
-                                    <span class="rpt-pin-icon"><iconify-icon icon="solar:pie-chart-2-bold"></iconify-icon></span>
-                                    <div class="min-w-0">
-                                        <div class="rpt-row-title">Cơ cấu toàn bộ Loại bánh</div>
-                                        <div class="rpt-row-sub">Biểu đồ Donut tỷ trọng doanh thu theo nhóm sản phẩm</div>
-                                    </div>
-                                </div>
-                                <iconify-icon icon="solar:alt-arrow-right-linear" class="rpt-chevron"></iconify-icon>
-                            </button>
-
-                            @if (!analytics.Categories.Any())
-                            {
-                                <div class="rpt-empty">Chưa có doanh thu theo loại bánh trong kỳ này.</div>
-                            }
-                            else
-                            {
-                                @foreach (var cat in analytics.Categories)
-                                {
-                                    var catId = cat.CategoryID;
-                                    var isSelected = selectedCategoryId == catId;
-                                    <button type="button"
-                                            class="rpt-master-item @(isSelected ? "is-selected" : "")"
-                                            @onclick="() => SelectCategory(catId)">
-                                        <div class="rpt-item-main">
-                                            <span class="rpt-dot" style="background: @cat.ColorHex"></span>
-                                            <div class="min-w-0">
-                                                <div class="rpt-row-title truncate">@cat.CategoryName</div>
-                                                <div class="rpt-row-sub rpt-num">@cat.SoldQuantity bánh &middot; @cat.ProductCount món bán chạy</div>
-                                            </div>
-                                        </div>
-                                        <div class="text-right shrink-0">
-                                            <div class="rpt-row-amount">@($"{cat.Revenue:N0} đ")</div>
-                                            <div class="rpt-micro rpt-text-blue font-semibold">@($"{cat.Percentage:F1}%")</div>
-                                        </div>
-                                    </button>
-                                }
-                            }
-                        }
                         else if (masterTab == "channels")
                         {
                             <button type="button"
@@ -541,13 +490,31 @@
                 <section class="rpt-detail-card">
                     @if (masterTab == "products" && selectedProductId is null)
                     {
-                        <!-- DETAIL 1A: BIỂU ĐỒ TOP SẢN PHẨM -->
+                        <!-- DETAIL 1A: BIỂU ĐỒ CỘT NHÓM & BẢNG MA TRẬN TOP SẢN PHẨM THEO QUÝ (Q1–Q4) -->
                         var topItems = GetTopChartProducts();
+                        var metricLabel = topChartMetric switch
+                        {
+                            "sold" => "Số lượng bán",
+                            "profit" => "Lợi nhuận gộp",
+                            _ => "Doanh thu"
+                        };
+                        var metricColorClass = topChartMetric switch
+                        {
+                            "sold" => "text-amber-600",
+                            "profit" => "rpt-text-emerald",
+                            _ => "rpt-text-blue"
+                        };
+                        var sumQ1 = topItems.Sum(p => GetQuarterMetricValue(p, 1));
+                        var sumQ2 = topItems.Sum(p => GetQuarterMetricValue(p, 2));
+                        var sumQ3 = topItems.Sum(p => GetQuarterMetricValue(p, 3));
+                        var sumQ4 = topItems.Sum(p => GetQuarterMetricValue(p, 4));
+                        var sumTotal = sumQ1 + sumQ2 + sumQ3 + sumQ4;
+
                         <div class="rpt-detail-head">
                             <div>
-                                <div class="rpt-detail-eyebrow">TOP BIỂU ĐỒ SẢN PHẨM &middot; @GetPeriodDisplayName()</div>
-                                <h3 class="rpt-detail-title">Xếp hạng Top Sản Phẩm Nổi Bật</h3>
-                                <p class="rpt-detail-sub">So sánh trực quan các món bánh dẫn đầu — bấm vào bất kỳ món nào bên dưới để xem tổng tiền theo từng Quý (Q1–Q4).</p>
+                                <div class="rpt-detail-eyebrow">THỐNG KÊ SẢN PHẨM THEO QUÝ &middot; NĂM @analytics.AnalyticsYear</div>
+                                <h3 class="rpt-detail-title">Top Sản Phẩm Theo Quý (@metricLabel)</h3>
+                                <p class="rpt-detail-sub">Biểu đồ cột nhóm Top 5 sản phẩm qua 4 Quý (Q1–Q4) — bấm vào bất kỳ dòng nào bên dưới để xem chi tiết.</p>
                             </div>
                             <div class="rpt-detail-controls">
                                 <div class="rpt-seg-group">
@@ -572,29 +539,30 @@
                         <div class="rpt-chart-box">
                             @if (!topItems.Any())
                             {
-                                <div class="rpt-empty">Chưa có sản phẩm nào bán ra trong chu kỳ này.</div>
+                                <div class="rpt-empty">Chưa có sản phẩm nào bán ra trong năm @analytics.AnalyticsYear.</div>
                             }
                             else
                             {
-                                <div id="rpt-detail-chart" style="min-height: 240px;"></div>
+                                <div id="rpt-detail-chart" style="min-height: 280px;"></div>
                             }
                         </div>
 
                         <div class="rpt-table-box">
                             <div class="rpt-table-box-head">
-                                <span>Bảng chi tiết Top sản phẩm (@topItems.Count món)</span>
-                                <span class="rpt-micro">Bấm một dòng để xem thống kê Q1–Q4 của sản phẩm đó</span>
+                                <span>Bảng ma trận @metricLabel theo Quý (@topItems.Count món &middot; Năm @analytics.AnalyticsYear)</span>
+                                <span class="rpt-micro">Bấm một dòng để xem chi tiết sản phẩm</span>
                             </div>
                             <div class="rpt-table-wrap">
                                 <table class="rpt-table">
                                     <thead>
                                         <tr>
-                                            <th style="width: 38px;">#</th>
+                                            <th style="width: 36px;">#</th>
                                             <th>Sản phẩm</th>
-                                            <th class="text-center">SL bán</th>
-                                            <th class="text-right">Doanh thu</th>
-                                            <th class="text-right">Lợi nhuận gộp</th>
-                                            <th class="text-right">Biên lãi</th>
+                                            <th class="text-right">Quý 1</th>
+                                            <th class="text-right">Quý 2</th>
+                                            <th class="text-right">Quý 3</th>
+                                            <th class="text-right">Quý 4</th>
+                                            <th class="text-right">Tổng cộng</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -602,19 +570,39 @@
                                         {
                                             var p = topItems[i];
                                             var rCls = i == 0 ? "is-top1" : i == 1 ? "is-top2" : i == 2 ? "is-top3" : "";
+                                            var v1 = GetQuarterMetricValue(p, 1);
+                                            var v2 = GetQuarterMetricValue(p, 2);
+                                            var v3 = GetQuarterMetricValue(p, 3);
+                                            var v4 = GetQuarterMetricValue(p, 4);
+                                            var vTotal = v1 + v2 + v3 + v4;
+                                            var annualSold = p.QuarterlyMetrics.Sum(q => q.SoldQuantity);
                                             <tr class="is-clickable" @onclick="() => SelectProduct(p.ProductID)">
                                                 <td><span class="rpt-rank-badge @rCls">@(i + 1)</span></td>
                                                 <td>
                                                     <div class="rpt-row-title">@p.ProductName</div>
-                                                    <div class="rpt-micro">@p.CategoryName</div>
+                                                    <div class="rpt-micro">@p.CategoryName &middot; Đã bán: @annualSold</div>
                                                 </td>
-                                                <td class="text-center font-bold">@p.SoldQuantity</td>
-                                                <td class="text-right font-bold rpt-text-blue whitespace-nowrap">@($"{p.NetRevenue:N0} đ")</td>
-                                                <td class="text-right font-semibold @(p.GrossProfit >= 0 ? "rpt-text-emerald" : "rpt-text-red") whitespace-nowrap">@($"{p.GrossProfit:N0} đ")</td>
-                                                <td class="text-right font-semibold">@($"{p.Margin:F1}%")</td>
+                                                <td class="text-right whitespace-nowrap">@FormatMetricValue(v1)</td>
+                                                <td class="text-right whitespace-nowrap">@FormatMetricValue(v2)</td>
+                                                <td class="text-right whitespace-nowrap">@FormatMetricValue(v3)</td>
+                                                <td class="text-right whitespace-nowrap">@FormatMetricValue(v4)</td>
+                                                <td class="text-right font-bold @metricColorClass whitespace-nowrap">@FormatMetricValue(vTotal)</td>
                                             </tr>
                                         }
                                     </tbody>
+                                    @if (topItems.Any())
+                                    {
+                                        <tfoot>
+                                            <tr style="background: #f8fafc; border-top: 2px solid #cbd5e1; font-weight: 800;">
+                                                <td colspan="2" class="text-slate-800">Tổng cộng (@topItems.Count món)</td>
+                                                <td class="text-right whitespace-nowrap text-slate-800">@FormatMetricValue(sumQ1)</td>
+                                                <td class="text-right whitespace-nowrap text-slate-800">@FormatMetricValue(sumQ2)</td>
+                                                <td class="text-right whitespace-nowrap text-slate-800">@FormatMetricValue(sumQ3)</td>
+                                                <td class="text-right whitespace-nowrap text-slate-800">@FormatMetricValue(sumQ4)</td>
+                                                <td class="text-right whitespace-nowrap @metricColorClass">@FormatMetricValue(sumTotal)</td>
+                                            </tr>
+                                        </tfoot>
+                                    }
                                 </table>
                             </div>
                         </div>
@@ -918,130 +906,6 @@
                             }
                         </div>
                     }
-                    else if (masterTab == "categories" && selectedCategoryId is null)
-                    {
-                        <!-- DETAIL 3A: CƠ CẤU TOÀN BỘ LOẠI BÁNH -->
-                        <div class="rpt-detail-head">
-                            <div>
-                                <div class="rpt-detail-eyebrow">CƠ CẤU DANH MỤC &middot; @GetPeriodDisplayName()</div>
-                                <h3 class="rpt-detail-title">Tỷ Trọng Doanh Thu Theo Loại Bánh</h3>
-                                <p class="rpt-detail-sub">Doanh thu đã phân bổ voucher theo tỷ lệ — bấm vào 1 loại bánh bên trái để xem biến động theo từng Quý (Q1–Q4).</p>
-                            </div>
-                        </div>
-
-                        <div class="rpt-chart-box">
-                            <div id="rpt-detail-chart" style="min-height: 250px;"></div>
-                        </div>
-
-                        <div class="rpt-table-box">
-                            <div class="rpt-table-box-head">
-                                <span>Chi tiết từng loại bánh (@analytics.Categories.Count nhóm)</span>
-                            </div>
-                            <div class="rpt-table-wrap">
-                                <table class="rpt-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Loại bánh</th>
-                                            <th class="text-center">SL bán</th>
-                                            <th class="text-right">Doanh thu</th>
-                                            <th class="text-right">Lãi gộp</th>
-                                            <th class="text-right">Tỷ trọng</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var cat in analytics.Categories)
-                                        {
-                                            <tr class="is-clickable" @onclick="() => SelectCategory(cat.CategoryID)">
-                                                <td>
-                                                    <div class="flex items-center gap-2">
-                                                        <span class="rpt-dot" style="background: @cat.ColorHex"></span>
-                                                        <span class="rpt-row-title">@cat.CategoryName</span>
-                                                    </div>
-                                                </td>
-                                                <td class="text-center font-bold">@cat.SoldQuantity</td>
-                                                <td class="text-right font-bold rpt-text-blue whitespace-nowrap">@($"{cat.Revenue:N0} đ")</td>
-                                                <td class="text-right font-semibold rpt-text-emerald whitespace-nowrap">@($"{cat.GrossProfit:N0} đ")</td>
-                                                <td class="text-right font-bold">@($"{cat.Percentage:F1}%")</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    }
-                    else if (masterTab == "categories" && GetSelectedCategory() is { } selectedCat)
-                    {
-                        <!-- DETAIL 3B: CHI TIẾT 1 LOẠI BÁNH THEO QUÝ -->
-                        var catProducts = analytics.Products
-                            .Where(p => p.CategoryID == selectedCat.CategoryID)
-                            .OrderByDescending(p => p.NetRevenue)
-                            .ToList();
-                        var catAnnualRev = selectedCat.QuarterlyMetrics.Sum(q => q.NetRevenue);
-
-                        <div class="rpt-detail-head">
-                            <div>
-                                <div class="rpt-detail-eyebrow">LOẠI BÁNH THEO QUÝ &middot; NĂM @analytics.AnalyticsYear</div>
-                                <h3 class="rpt-detail-title">@selectedCat.CategoryName</h3>
-                                <p class="rpt-detail-sub">Biến động doanh thu loại bánh qua 4 quý và hiệu suất từng sản phẩm thuộc nhóm này.</p>
-                            </div>
-                            <button type="button" class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="SelectCategoriesOverview">
-                                &larr; Cơ cấu toàn bộ
-                            </button>
-                        </div>
-
-                        <div class="rpt-summary-4">
-                            <div class="rpt-summary-box">
-                                <span>Doanh thu kỳ chọn</span>
-                                <strong class="rpt-text-blue">@($"{selectedCat.Revenue:N0} đ")</strong>
-                            </div>
-                            <div class="rpt-summary-box">
-                                <span>Doanh thu năm @analytics.AnalyticsYear</span>
-                                <strong>@($"{catAnnualRev:N0} đ")</strong>
-                            </div>
-                            <div class="rpt-summary-box">
-                                <span>Lợi nhuận gộp kỳ</span>
-                                <strong class="rpt-text-emerald">@($"{selectedCat.GrossProfit:N0} đ")</strong>
-                            </div>
-                            <div class="rpt-summary-box">
-                                <span>Tỷ trọng doanh thu</span>
-                                <strong>@($"{selectedCat.Percentage:F1}%")</strong>
-                            </div>
-                        </div>
-
-                        <div class="rpt-chart-box">
-                            <div class="rpt-chart-box-title">Biểu đồ Doanh thu &amp; Lợi nhuận loại "@selectedCat.CategoryName" theo 4 Quý (@analytics.AnalyticsYear)</div>
-                            <div id="rpt-detail-chart" style="min-height: 270px;"></div>
-                        </div>
-
-                        <div class="rpt-table-box">
-                            <div class="rpt-table-box-head">
-                                <span>Các sản phẩm thuộc nhóm (@catProducts.Count món)</span>
-                            </div>
-                            <div class="rpt-table-wrap">
-                                <table class="rpt-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Sản phẩm</th>
-                                            <th class="text-center">SL bán</th>
-                                            <th class="text-right">Doanh thu kỳ</th>
-                                            <th class="text-right">Cả năm @analytics.AnalyticsYear</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var p in catProducts)
-                                        {
-                                            <tr class="is-clickable" @onclick="() => JumpToProductDetail(p.ProductID)">
-                                                <td class="rpt-row-title">@p.ProductName</td>
-                                                <td class="text-center font-bold">@p.SoldQuantity</td>
-                                                <td class="text-right font-bold rpt-text-blue whitespace-nowrap">@($"{p.NetRevenue:N0} đ")</td>
-                                                <td class="text-right font-semibold whitespace-nowrap">@($"{p.QuarterlyMetrics.Sum(q => q.NetRevenue):N0} đ")</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    }
                     else if (masterTab == "channels" && selectedChannelSection == "customers")
                     {
                         <!-- DETAIL 4B: TOP KHÁCH HÀNG -->
@@ -1339,7 +1203,7 @@
     private ReportAnalyticsResult analytics = new();
 
     // Mainform Master–Detail state
-    private string masterTab = "products"; // "products" | "quarters" | "categories" | "channels"
+    private string masterTab = "products"; // "products" | "quarters" | "channels"
     private string productSearch = "";
     private string productSort = "revenue_desc";
     private int? selectedProductId;       // null = Top Products Chart
@@ -1347,7 +1211,6 @@
     private int topChartLimit = 5;        // 5 | 10 | 0 (all)
 
     private int? selectedQuarterDetail;   // null = 4-Quarter Overview, 1..4 = Specific Quarter
-    private int? selectedCategoryId;      // null = All Categories Donut
     private string selectedChannelSection = "overview"; // "overview" | "pos" | "online" | "customers"
 
     protected override async Task OnInitializedAsync()
@@ -1393,14 +1256,10 @@
                 ReferenceYear = refYear
             });
 
-            // Giữ lựa chọn hợp lệ nếu sản phẩm/danh mục không còn trong danh sách
+            // Giữ lựa chọn hợp lệ nếu sản phẩm không còn trong danh sách
             if (selectedProductId.HasValue && analytics.Products.All(p => p.ProductID != selectedProductId.Value))
             {
                 selectedProductId = null;
-            }
-            if (selectedCategoryId.HasValue && analytics.Categories.All(c => c.CategoryID != selectedCategoryId.Value))
-            {
-                selectedCategoryId = null;
             }
         }
         catch (Exception ex)
@@ -1436,18 +1295,24 @@
             {
                 if (selectedProductId is null)
                 {
-                    var items = GetTopChartProducts();
+                    var items = GetTopChartProducts().Take(5).ToList();
                     if (!items.Any()) return;
 
-                    var labels = items.Select(p => p.ProductName).ToArray();
-                    var (values, seriesName, unit, color) = topChartMetric switch
+                    var quarterLabels = new[] { "Quý 1", "Quý 2", "Quý 3", "Quý 4" };
+                    var unit = topChartMetric == "sold" ? " bánh" : " đ";
+                    var seriesList = items.Select(p => new
                     {
-                        "sold" => (items.Select(p => (double)p.SoldQuantity).ToArray(), "Số lượng bán", " cái", "#f59e0b"),
-                        "profit" => (items.Select(p => (double)p.GrossProfit).ToArray(), "Lợi nhuận gộp", " đ", "#10b981"),
-                        _ => (items.Select(p => (double)p.NetRevenue).ToArray(), "Doanh thu thực thu", " đ", "#2563eb")
-                    };
+                        name = p.ProductName,
+                        data = new[]
+                        {
+                            (double)GetQuarterMetricValue(p, 1),
+                            (double)GetQuarterMetricValue(p, 2),
+                            (double)GetQuarterMetricValue(p, 3),
+                            (double)GetQuarterMetricValue(p, 4)
+                        }
+                    }).ToArray();
 
-                    await JS.InvokeVoidAsync("renderReportTopBarChart", "rpt-detail-chart", labels, values, seriesName, unit, color);
+                    await JS.InvokeVoidAsync("renderReportTopProductsQuarterlyChart", "rpt-detail-chart", quarterLabels, seriesList, unit);
                 }
                 else if (GetSelectedProduct() is { } prod)
                 {
@@ -1474,24 +1339,6 @@
                     var labels = top.Select(p => p.ProductName).ToArray();
                     var values = top.Select(p => (double)p.NetRevenue).ToArray();
                     await JS.InvokeVoidAsync("renderReportTopBarChart", "rpt-detail-chart", labels, values, $"Doanh thu Quý {selectedQuarterDetail.Value}", " đ", "#2563eb");
-                }
-            }
-            else if (masterTab == "categories")
-            {
-                if (selectedCategoryId is null)
-                {
-                    var labels = analytics.Categories.Select(c => c.CategoryName).ToArray();
-                    var series = analytics.Categories.Select(c => (double)c.Revenue).ToArray();
-                    var colors = analytics.Categories.Select(c => c.ColorHex).ToArray();
-                    await JS.InvokeVoidAsync("renderReportDonutChart", "rpt-detail-chart", labels, series, colors, "Tổng thực thu");
-                }
-                else if (GetSelectedCategory() is { } cat)
-                {
-                    var labels = cat.QuarterlyMetrics.Select(q => q.Label).ToArray();
-                    var rev = cat.QuarterlyMetrics.Select(q => (double)q.NetRevenue).ToArray();
-                    var profit = cat.QuarterlyMetrics.Select(q => (double)q.GrossProfit).ToArray();
-                    var qty = cat.QuarterlyMetrics.Select(q => (double)q.SoldQuantity).ToArray();
-                    await JS.InvokeVoidAsync("renderReportQuarterlyChart", "rpt-detail-chart", labels, rev, profit, qty);
                 }
             }
             else if (masterTab == "channels")
@@ -1541,6 +1388,12 @@
         masterTab = "products";
         selectedProductId = null;
         topChartMetric = metric;
+        productSort = metric switch
+        {
+            "profit" => "profit_desc",
+            "sold" => "sold_desc",
+            _ => "revenue_desc"
+        };
         detailChartNeedsRender = true;
     }
 
@@ -1578,17 +1431,11 @@
         detailChartNeedsRender = true;
     }
 
-    private void SelectCategoriesOverview()
+    private void JumpToSlowStockProducts()
     {
-        masterTab = "categories";
-        selectedCategoryId = null;
-        detailChartNeedsRender = true;
-    }
-
-    private void SelectCategory(int categoryId)
-    {
-        masterTab = "categories";
-        selectedCategoryId = categoryId;
+        masterTab = "products";
+        selectedProductId = null;
+        productSort = "slow_asc";
         detailChartNeedsRender = true;
     }
 
@@ -1611,11 +1458,6 @@
     private ReportProductItem? GetSelectedProduct() =>
         selectedProductId.HasValue
             ? analytics.Products.FirstOrDefault(p => p.ProductID == selectedProductId.Value)
-            : null;
-
-    private ReportCategoryItem? GetSelectedCategory() =>
-        selectedCategoryId.HasValue
-            ? analytics.Categories.FirstOrDefault(c => c.CategoryID == selectedCategoryId.Value)
             : null;
 
     private List<ReportProductItem> GetMasterProducts()
@@ -1643,15 +1485,36 @@
         };
     }
 
+    private decimal GetQuarterMetricValue(ReportProductItem product, int quarter)
+    {
+        var q = product.QuarterlyMetrics.FirstOrDefault(x => x.Quarter == quarter);
+        if (q is null) return 0m;
+        return topChartMetric switch
+        {
+            "sold" => q.SoldQuantity,
+            "profit" => q.GrossProfit,
+            _ => q.NetRevenue
+        };
+    }
+
+    private decimal GetAnnualMetricValue(ReportProductItem product) => topChartMetric switch
+    {
+        "sold" => product.QuarterlyMetrics.Sum(q => q.SoldQuantity),
+        "profit" => product.QuarterlyMetrics.Sum(q => q.GrossProfit),
+        _ => product.QuarterlyMetrics.Sum(q => q.NetRevenue)
+    };
+
+    private string FormatMetricValue(decimal value) => topChartMetric == "sold"
+        ? $"{value:N0}"
+        : $"{value:N0} đ";
+
     private List<ReportProductItem> GetTopChartProducts()
     {
-        IEnumerable<ReportProductItem> query = analytics.Products.Where(p => p.SoldQuantity > 0 || p.NetRevenue > 0);
-        query = topChartMetric switch
-        {
-            "sold" => query.OrderByDescending(p => p.SoldQuantity).ThenByDescending(p => p.NetRevenue),
-            "profit" => query.OrderByDescending(p => p.GrossProfit).ThenByDescending(p => p.NetRevenue),
-            _ => query.OrderByDescending(p => p.NetRevenue).ThenByDescending(p => p.SoldQuantity)
-        };
+        IEnumerable<ReportProductItem> query = analytics.Products
+            .Where(p => p.QuarterlyMetrics.Sum(q => q.SoldQuantity) > 0 || p.QuarterlyMetrics.Sum(q => q.NetRevenue) > 0);
+        query = query
+            .OrderByDescending(GetAnnualMetricValue)
+            .ThenByDescending(p => p.QuarterlyMetrics.Sum(q => q.NetRevenue));
 
         if (topChartLimit > 0)
         {

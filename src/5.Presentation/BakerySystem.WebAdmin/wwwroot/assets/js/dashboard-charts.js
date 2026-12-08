@@ -639,3 +639,98 @@ window.renderReportDonutChart = function (elementId, labels, series, colors, cen
     window.__bakeryReportDetailCharts[elementId] = chart;
     chart.render();
 };
+
+window.renderReportTopProductsQuarterlyChart = function (elementId, quarterLabels, seriesList, unitSuffix) {
+    if (typeof ApexCharts === 'undefined') {
+        setTimeout(() => window.renderReportTopProductsQuarterlyChart(elementId, quarterLabels, seriesList, unitSuffix), 120);
+        return;
+    }
+
+    const el = window.__destroyBakeryReportChart(elementId);
+    if (!el) return;
+
+    const isDark = document.documentElement.classList.contains('dark');
+    const axisColor = isDark ? '#94a3b8' : '#64748b';
+    const suffix = unitSuffix || ' đ';
+    const isMoney = suffix.includes('đ');
+    const palette = ['#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899'];
+
+    const options = {
+        series: Array.isArray(seriesList) ? seriesList : [],
+        chart: {
+            type: 'bar',
+            height: 280,
+            toolbar: { show: false },
+            fontFamily: 'inherit',
+            animations: { speed: 300 }
+        },
+        colors: palette,
+        plotOptions: {
+            bar: {
+                horizontal: false,
+                columnWidth: '62%',
+                borderRadius: 5,
+                borderRadiusApplication: 'end'
+            }
+        },
+        dataLabels: { enabled: false },
+        stroke: {
+            show: true,
+            width: 2,
+            colors: ['transparent']
+        },
+        xaxis: {
+            categories: quarterLabels || ['Quý 1', 'Quý 2', 'Quý 3', 'Quý 4'],
+            axisBorder: { show: false },
+            axisTicks: { show: false },
+            labels: {
+                style: { colors: axisColor, fontSize: '12px', fontWeight: 600 }
+            }
+        },
+        yaxis: {
+            labels: {
+                style: { colors: axisColor, fontSize: '11px' },
+                formatter: function (val) {
+                    const num = Number(val);
+                    if (isNaN(num)) return val;
+                    if (isMoney) {
+                        const abs = Math.abs(num);
+                        const sign = num < 0 ? '-' : '';
+                        if (abs >= 1000000) return sign + (abs / 1000000).toFixed(1) + ' tr';
+                        if (abs >= 1000) return sign + (abs / 1000).toFixed(0) + ' k';
+                    }
+                    return Math.round(num);
+                }
+            }
+        },
+        grid: {
+            borderColor: isDark ? '#334155' : '#e2e8f0',
+            strokeDashArray: 3,
+            xaxis: { lines: { show: false } }
+        },
+        tooltip: {
+            shared: true,
+            intersect: false,
+            theme: isDark ? 'dark' : 'light',
+            y: {
+                formatter: function (val) {
+                    if (val === null || val === undefined) return '0' + suffix;
+                    return new Intl.NumberFormat('vi-VN').format(Math.round(val)) + suffix;
+                }
+            }
+        },
+        legend: {
+            position: 'bottom',
+            horizontalAlign: 'center',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            labels: { colors: isDark ? '#cbd5e1' : '#334155' },
+            markers: { radius: 99, width: 10, height: 10 },
+            itemMargin: { horizontal: 10, vertical: 4 }
+        }
+    };
+
+    const chart = new ApexCharts(el, options);
+    window.__bakeryReportDetailCharts[elementId] = chart;
+    chart.render();
+};
