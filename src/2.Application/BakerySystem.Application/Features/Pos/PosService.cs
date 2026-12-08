@@ -96,7 +96,7 @@ public sealed class PosService(IBakeryDbContext db)
 
     public async Task<decimal> GetCustomerTotalSpentAsync(int customerId, CancellationToken ct = default) =>
         await db.Orders.AsNoTracking()
-            .Where(o => o.CustomerID == customerId && o.Status != OrderStatus.Cancelled)
+            .Where(o => o.CustomerID == customerId && o.Status == OrderStatus.Completed)
             .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
 
     public async Task<int?> GetEmployeeIdByUsernameAsync(string? username, CancellationToken ct = default)

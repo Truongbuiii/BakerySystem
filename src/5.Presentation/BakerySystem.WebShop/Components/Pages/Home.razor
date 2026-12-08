@@ -1255,7 +1255,7 @@ else
             else if (inv.MinCustomerTotalSpent is > 0)
             {
                 var customerSpent = customerProfile is not null
-                    ? customerOrders.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.FinalAmount)
+                    ? customerOrders.Where(o => o.Status == OrderStatus.Completed).Sum(o => o.FinalAmount)
                     : 0m;
                 if (customerProfile is null || customerSpent < inv.MinCustomerTotalSpent.Value)
                 {

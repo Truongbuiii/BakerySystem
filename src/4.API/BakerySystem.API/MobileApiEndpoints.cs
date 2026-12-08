@@ -316,6 +316,18 @@ public static class MobileApiEndpoints
                         && linkedPromotionOrderCount >= invoice.UsageLimit)
                     return Results.BadRequest("Promotion is inactive, expired, or no longer available.");
 
+                if (promotion.PromotionInvoice is { MinCustomerTotalSpent: > 0 } customerCondition)
+                {
+                    var customerTotalSpent = await db.Orders.AsNoTracking()
+                        .Where(o => o.CustomerID == authCustomerId && o.Status == OrderStatus.Completed)
+                        .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
+                    if (customerTotalSpent < customerCondition.MinCustomerTotalSpent.Value)
+                    {
+                        return Results.BadRequest(
+                            $"Mã {promotion.PromotionCode} chỉ áp dụng cho khách hàng có tổng chi tiêu hoàn tất từ {customerCondition.MinCustomerTotalSpent.Value:N0} đ (hiện tại: {customerTotalSpent:N0} đ).");
+                    }
+                }
+
                 if (promotion.PromotionInvoice is { } invoiceCondition
                     && totalAmount >= invoiceCondition.MinOrderAmount)
                 {

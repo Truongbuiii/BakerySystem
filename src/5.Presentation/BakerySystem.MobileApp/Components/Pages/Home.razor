@@ -2571,7 +2571,7 @@ else
             else if (inv.MinCustomerTotalSpent is > 0)
             {
                 var customerSpent = CustomerSession.IsLoggedIn
-                    ? customerOrders.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.FinalAmount)
+                    ? customerOrders.Where(o => o.Status == OrderStatus.Completed).Sum(o => o.FinalAmount)
                     : 0m;
                 if (!CustomerSession.IsLoggedIn || customerSpent < inv.MinCustomerTotalSpent.Value)
                 {
