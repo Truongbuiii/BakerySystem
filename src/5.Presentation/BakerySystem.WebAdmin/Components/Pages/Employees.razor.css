@@ -1,0 +1,139 @@
+/* Single-Row Compact Filter Bar (matches Customers page style) */
+.emp-filter-card {
+    padding: 0.75rem 1rem !important;
+}
+
+.emp-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    flex-wrap: nowrap;
+}
+
+.emp-search-wrap {
+    position: relative;
+    flex: 1 1 240px;
+    min-width: 180px;
+}
+
+.emp-search-icon {
+    position: absolute;
+    left: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: 1rem;
+    pointer-events: none;
+}
+
+.emp-search-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 2rem 0 2.3rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 0.8125rem;
+    color: #0f172a;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.emp-search-input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.emp-search-input::placeholder {
+    color: #94a3b8;
+}
+
+.emp-search-clear {
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.7rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.emp-search-clear:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.emp-filter-select {
+    flex: 0 0 auto;
+    width: 195px;
+    height: 38px;
+    padding: 0 0.75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 0.8125rem;
+    color: #1e293b;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.emp-filter-select-sm {
+    width: 170px;
+}
+
+.emp-filter-select:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.emp-filter-reset {
+    flex: 0 0 auto;
+    height: 38px !important;
+    padding: 0 0.9rem !important;
+    font-size: 0.8125rem !important;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+:global(html.dark) .emp-search-input,
+:global(html.dark) .emp-filter-select {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+
+:global(html.dark) .emp-search-clear {
+    background: #334155;
+    color: #cbd5e1;
+}
+
+@media (max-width: 900px) {
+    .emp-filter-bar {
+        flex-wrap: wrap;
+    }
+
+    .emp-search-wrap {
+        flex: 1 1 100%;
+    }
+
+    .emp-filter-select,
+    .emp-filter-select-sm {
+        flex: 1 1 160px;
+        width: auto;
+    }
+}
