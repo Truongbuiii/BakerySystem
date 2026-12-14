@@ -434,6 +434,35 @@ public sealed record PromotionProductRule(int ProductID, decimal DiscountPercent
 
 public sealed class PromotionService(IBakeryDbContext db)
 {
+    public const int MaxActivePromotions = 2;
+
+    public static bool IsInActiveDateRange(DateTime startDate, DateTime endDate, DateTime? referenceDate = null)
+    {
+        var today = (referenceDate ?? DateTime.Today).Date;
+        return startDate.Date <= today && endDate.Date >= today;
+    }
+
+    public Task<int> CountActivePromotionsAsync(int? excludePromotionId = null, CancellationToken ct = default)
+    {
+        var today = DateTime.Today;
+        return db.Promotions.CountAsync(p =>
+            p.Status == PromotionStatus.Active
+            && p.StartDate <= today
+            && p.EndDate >= today
+            && (!excludePromotionId.HasValue || p.PromotionID != excludePromotionId.Value), ct);
+    }
+
+    private async Task EnsureActivePromotionLimitAsync(int? excludePromotionId, DateTime startDate, DateTime endDate, string targetStatus, CancellationToken ct)
+    {
+        if (targetStatus != PromotionStatus.Active || !IsInActiveDateRange(startDate, endDate))
+            return;
+
+        var activeCount = await CountActivePromotionsAsync(excludePromotionId, ct);
+        if (activeCount >= MaxActivePromotions)
+            throw new InvalidOperationException(
+                $"Hệ thống chỉ cho phép tối đa {MaxActivePromotions} chương trình khuyến mãi đang hoạt động cùng lúc. Vui lòng tạm dừng một chương trình đang áp dụng trước khi kích hoạt hoặc tạo mới.");
+    }
+
     public Task<List<Promotion>> GetAsync(CancellationToken ct = default) => db.Promotions.AsNoTracking()
         .Include(p => p.PromotionInvoice)
         .Include(p => p.PromotionOrderTier)
@@ -466,10 +495,16 @@ public sealed class PromotionService(IBakeryDbContext db)
         decimal? invoiceDiscountAmount = null,
         bool isCustomerVoucher = false,
         decimal? minCustomerTotalSpent = null,
+        string initialStatus = PromotionStatus.Active,
         CancellationToken ct = default)
     {
+        if (initialStatus is not (PromotionStatus.Active or PromotionStatus.Inactive or PromotionStatus.Draft))
+            throw new InvalidOperationException("Trạng thái chương trình không hợp lệ.");
+
         campaign.PromotionCode = campaign.PromotionCode.Trim().ToUpperInvariant();
-        if (campaign.PromotionCode.Length == 0 || campaign.StartDate.Date > campaign.EndDate.Date)
+        campaign.StartDate = campaign.StartDate.Date;
+        campaign.EndDate = campaign.EndDate.Date;
+        if (campaign.PromotionCode.Length == 0 || campaign.StartDate > campaign.EndDate)
             throw new InvalidOperationException("Vui lòng nhập mã khuyến mãi hợp lệ và ngày bắt đầu không lớn hơn ngày kết thúc.");
 
         var normalizedRules = productRules
@@ -499,6 +534,7 @@ public sealed class PromotionService(IBakeryDbContext db)
                 throw new InvalidOperationException("Một số sản phẩm đã chọn không tồn tại hoặc đã ngừng kinh doanh.");
         }
         if (await db.Promotions.AnyAsync(p => p.PromotionCode == campaign.PromotionCode, ct)) throw new InvalidOperationException("Mã chương trình đã tồn tại.");
+        await EnsureActivePromotionLimitAsync(null, campaign.StartDate, campaign.EndDate, initialStatus, ct);
         campaign.PromotionType = isCustomerVoucher
             ? PromotionType.Customer
             : (useInvoiceCondition, useProductCondition) switch
@@ -507,7 +543,7 @@ public sealed class PromotionService(IBakeryDbContext db)
                 (true, false) => PromotionType.Invoice,
                 _ => PromotionType.Product
             };
-        campaign.Status = PromotionStatus.Active;
+        campaign.Status = initialStatus;
         db.Promotions.Add(campaign);
         if (useInvoiceCondition || isCustomerVoucher)
             campaign.PromotionInvoice = new PromotionInvoice
@@ -573,6 +609,14 @@ public sealed class PromotionService(IBakeryDbContext db)
         if (status == PromotionStatus.Draft && await HasBeenUsedAsync(promotionId, ct))
             throw new InvalidOperationException("Khuyến mãi đã được dùng trong đơn hàng, không thể chuyển về nháp.");
 
+        var promotion = await db.Promotions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.PromotionID == promotionId, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy chương trình khuyến mãi.");
+
+        if (status == PromotionStatus.Active)
+            await EnsureActivePromotionLimitAsync(promotionId, promotion.StartDate, promotion.EndDate, status, ct);
+
         var updated = await db.Promotions
             .Where(p => p.PromotionID == promotionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Status, status), ct);
@@ -603,10 +647,14 @@ public sealed class PromotionService(IBakeryDbContext db)
         var originalCode = current.PromotionCode;
 
         campaign.PromotionCode = campaign.PromotionCode.Trim().ToUpperInvariant();
-        if (campaign.PromotionCode.Length == 0 || campaign.StartDate.Date > campaign.EndDate.Date)
+        campaign.StartDate = campaign.StartDate.Date;
+        campaign.EndDate = campaign.EndDate.Date;
+        if (campaign.PromotionCode.Length == 0 || campaign.StartDate > campaign.EndDate)
             throw new InvalidOperationException("Vui lòng kiểm tra mã và thời hạn.");
         if (await db.Promotions.AnyAsync(p => p.PromotionID != campaign.PromotionID && p.PromotionCode == campaign.PromotionCode, ct))
             throw new InvalidOperationException("Mã chương trình đã tồn tại.");
+
+        await EnsureActivePromotionLimitAsync(current.PromotionID, campaign.StartDate, campaign.EndDate, current.Status, ct);
 
         current.PromotionName = string.IsNullOrWhiteSpace(campaign.PromotionName) ? campaign.PromotionCode : campaign.PromotionName.Trim();
         current.Description = campaign.Description?.Trim();

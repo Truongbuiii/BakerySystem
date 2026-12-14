@@ -59,12 +59,12 @@ else
     <!-- Thông báo nếu có hành động -->
     @if (!string.IsNullOrWhiteSpace(actionMessage))
     {
-        <div class="mb-4 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-800 dark:text-blue-300 flex items-center justify-between">
+        <div class="mb-4 p-3 rounded-xl @(actionError ? "bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300" : "bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300") text-xs flex items-center justify-between">
             <div class="flex items-center gap-2">
-                <iconify-icon icon="solar:info-circle-bold" class="text-base text-blue-600"></iconify-icon>
+                <iconify-icon icon="@(actionError ? "solar:danger-triangle-bold" : "solar:info-circle-bold")" class="text-base @(actionError ? "text-rose-600" : "text-blue-600")"></iconify-icon>
                 <span>@actionMessage</span>
             </div>
-            <button type="button" class="text-slate-400 hover:text-slate-600" @onclick="() => actionMessage = null">×</button>
+            <button type="button" class="text-slate-400 hover:text-slate-600" @onclick="() => { actionMessage = null; actionError = false; }">×</button>
         </div>
     }
 
@@ -502,6 +502,7 @@ else
     private Promotion? promotion;
     private List<Order> ordersUsing = [];
     private string? actionMessage;
+    private bool actionError;
     private bool hasBeenUsed;
     private bool showDeleteConfirmation;
     private bool deleting;
@@ -593,6 +594,7 @@ else
         try
         {
             await JS.InvokeVoidAsync("navigator.clipboard.writeText", promotion.PromotionCode);
+            actionError = false;
             actionMessage = $"Đã sao chép mã {promotion.PromotionCode} vào bộ nhớ đệm!";
         }
         catch
@@ -623,12 +625,14 @@ else
         {
             await PromotionManager.SetStatusAsync(PromotionId, next);
             promotion.Status = next;
+            actionError = false;
             actionMessage = next == PromotionStatus.Active 
                 ? "Đã kích hoạt khuyến mãi. Khách và quầy có thể áp dụng mã khi còn thời hạn." 
                 : "Đã tạm dừng khuyến mãi; không thể áp dụng cho các đơn hàng mới.";
         }
         catch (Exception ex)
         {
+            actionError = true;
             actionMessage = $"Không thể cập nhật trạng thái: {ex.Message}";
         }
     }

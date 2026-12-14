@@ -4,7 +4,7 @@
 @inject EmployeeService EmployeeManager
 @inject IJSRuntime JS
 <PageTitle>Quản lý nhân sự | BakerySystem</PageTitle>
-<div class="bakery-page-header"><div><h2 class="text-2xl font-bold">Quản lý nhân sự</h2><p class="text-bodytext">Quản lý hồ sơ và quyền truy cập tài khoản nhân viên.</p></div><div class="bakery-page-actions"><button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="Load">Làm mới</button><button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true">Nhập Excel</button><button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintEmployeesToPdf">In / Xuất PDF</button><button class="bakery-btn bakery-btn-primary bakery-btn-sm" @onclick="NewEmployee">+ Thêm nhân viên</button></div></div>
+<div class="bakery-page-header"><div><h2 class="text-2xl font-bold">Quản lý nhân sự</h2><p class="text-bodytext">Quản lý hồ sơ và quyền truy cập tài khoản nhân viên.</p></div><div class="bakery-page-actions"><button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="Load">Làm mới</button><button class="bakery-btn bakery-btn-outline bakery-btn-sm" @onclick="() => isImportModalOpen = true">Nhập Excel</button><button class="bakery-btn bakery-btn-secondary bakery-btn-sm" @onclick="PrintEmployeesToPdf">In / Xuất PDF</button><button class="bakery-btn bakery-btn-primary bakery-btn-sm" @onclick="NewEmployee">Thêm nhân viên</button></div></div>
 @if (isImportModalOpen)
 {
     <div class="bakery-modal-backdrop" @onclick="CloseImportModal">

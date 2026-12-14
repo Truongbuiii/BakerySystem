@@ -80,6 +80,13 @@
         </div>
         <div class="bakery-modal-body">
             <div class="promotion-form-content">
+                @if (!isEditing && ActivePromotionCount >= PromotionService.MaxActivePromotions)
+                {
+                    <div class="mb-3 p-2.5 rounded-lg text-xs bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-2">
+                        <iconify-icon icon="solar:info-circle-bold" class="text-base text-amber-600 shrink-0"></iconify-icon>
+                        <span>Hiện đã có <strong>@ActivePromotionCount/@PromotionService.MaxActivePromotions</strong> chương trình khuyến mãi đang hoạt động. Bạn cần tạm dừng bớt 1 chương trình đang áp dụng nếu muốn kích hoạt ngay, hoặc chọn ngày bắt đầu trong tương lai.</span>
+                    </div>
+                }
                 <div class="promotion-form-layout">
                     
                     <!-- CỘT TRÁI (360px): THÔNG TIN CƠ BẢN & THỜI HẠN & GIỚI HẠN LƯỢT DÙNG -->
@@ -581,7 +588,7 @@
         <div class="promotion-panel-heading">
             <div>
                 <h3>Danh sách mã khuyến mãi</h3>
-                <p>@FilteredCampaigns.Count() chương trình phù hợp</p>
+                <p>@FilteredCampaigns.Count() chương trình phù hợp · Đang hoạt động: <strong>@ActivePromotionCount/@PromotionService.MaxActivePromotions</strong></p>
             </div>
         </div>
         <div class="promotion-list">
@@ -998,6 +1005,8 @@
     private bool importSucceeded;
     private List<decimal> customerCompletedSpends = [];
 
+    private int ActivePromotionCount => campaigns.Count(IsPromotionCurrentlyValid);
+
     private int EligibleVipCustomerCount =>
         customerCompletedSpends.Count(spent => spent >= minCustomerTotalSpent);
 
@@ -1022,7 +1031,9 @@
         {
             var rows = await ExcelSheetReader.ReadRowsAsync(args.File, maxAllowedSize: 5 * 1024 * 1024);
             var imported = 0;
+            var pausedDueToLimit = 0;
             var lineNumber = 0;
+            var currentActiveCount = await PromotionManager.CountActivePromotionsAsync();
 
             foreach (var cols in rows)
             {
@@ -1058,6 +1069,11 @@
 
                 var desc = cols.Length > 9 ? cols[9].Trim() : null;
 
+                var isInActiveWindow = PromotionService.IsInActiveDateRange(startDate, endDate);
+                var initialStatus = isInActiveWindow && currentActiveCount >= PromotionService.MaxActivePromotions
+                    ? PromotionStatus.Inactive
+                    : PromotionStatus.Active;
+
                 await PromotionManager.SaveAsync(
                     new Promotion
                     {
@@ -1076,7 +1092,13 @@
                     usageLimit: null,
                     invoiceDiscountAmount: null,
                     isCustomerVoucher: isCustomer,
-                    minCustomerTotalSpent: isCustomer ? minSpent : null);
+                    minCustomerTotalSpent: isCustomer ? minSpent : null,
+                    initialStatus: initialStatus);
+
+                if (initialStatus == PromotionStatus.Active && isInActiveWindow)
+                    currentActiveCount++;
+                else if (initialStatus == PromotionStatus.Inactive && isInActiveWindow)
+                    pausedDueToLimit++;
 
                 imported++;
             }
@@ -1084,7 +1106,9 @@
             campaigns = await PromotionManager.GetAsync();
             usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
             selectedPromotion = campaigns.FirstOrDefault();
-            importMessage = $"Đã đọc và nhập thành công {imported} chương trình khuyến mãi từ file Excel.";
+            importMessage = pausedDueToLimit > 0
+                ? $"Đã nhập {imported} chương trình từ file Excel ({pausedDueToLimit} chương trình được lưu ở trạng thái Tạm dừng do đã đạt tối đa {PromotionService.MaxActivePromotions} chương trình đang hoạt động)."
+                : $"Đã đọc và nhập thành công {imported} chương trình khuyến mãi từ file Excel.";
             importSucceeded = true;
         }
         catch (Exception ex)

@@ -592,7 +592,7 @@ public static class BakeryDataSeeder
                 StartDate = DateTime.Today.AddDays(-10),
                 EndDate = DateTime.Today.AddDays(90),
                 Description = "Mã voucher giảm 15% cho đơn hàng từ 300.000đ",
-                Status = PromotionStatus.Active
+                Status = PromotionStatus.Inactive
             };
 
             var promo3 = new Promotion
@@ -603,7 +603,7 @@ public static class BakeryDataSeeder
                 StartDate = DateTime.Today.AddDays(-10),
                 EndDate = DateTime.Today.AddDays(120),
                 Description = "Mã voucher giảm 20% cho đơn bánh từ 500.000đ",
-                Status = PromotionStatus.Active
+                Status = PromotionStatus.Inactive
             };
 
             var promo4 = new Promotion
@@ -614,7 +614,7 @@ public static class BakeryDataSeeder
                 StartDate = DateTime.Today.AddDays(-15),
                 EndDate = DateTime.Today.AddDays(180),
                 Description = "Mã voucher giảm 8% cho mọi đơn hàng từ 100.000đ",
-                Status = PromotionStatus.Active
+                Status = PromotionStatus.Inactive
             };
 
             // Loại 2: Khuyến mãi theo mức tiền hóa đơn đạt được (Tự động)
@@ -626,7 +626,7 @@ public static class BakeryDataSeeder
                 StartDate = DateTime.Today.AddDays(-30),
                 EndDate = DateTime.Today.AddDays(90),
                 Description = "Hóa đơn đạt từ 300.000đ trở lên tự động giảm 10% (tối đa 50.000đ)",
-                Status = PromotionStatus.Active
+                Status = PromotionStatus.Inactive
             };
 
             // Loại 1: Khuyến mãi trực tiếp theo sản phẩm
@@ -742,7 +742,7 @@ public static class BakeryDataSeeder
                         StartDate = DateTime.Today.AddDays(v.StartOffset),
                         EndDate = DateTime.Today.AddDays(v.EndOffset),
                         Description = v.Desc,
-                        Status = PromotionStatus.Active
+                        Status = PromotionStatus.Inactive
                     };
                     context.Promotions.Add(existingPromo);
                     await context.SaveChangesAsync();
@@ -788,7 +788,7 @@ public static class BakeryDataSeeder
                         StartDate = DateTime.Today.AddDays(-30),
                         EndDate = DateTime.Today.AddDays(90),
                         Description = "Hóa đơn đạt từ 300.000đ trở lên tự động giảm 10% (tối đa 50.000đ)",
-                        Status = PromotionStatus.Active
+                        Status = PromotionStatus.Inactive
                     };
                     context.Promotions.Add(existingTierPromo);
                     await context.SaveChangesAsync();
@@ -820,7 +820,7 @@ public static class BakeryDataSeeder
                             StartDate = DateTime.Today.AddDays(-15),
                             EndDate = DateTime.Today.AddDays(45),
                             Description = "Giảm trực tiếp 15% khi mua bánh Tiramisu Ý Hoàng Gia",
-                            Status = PromotionStatus.Active
+                            Status = PromotionStatus.Inactive
                         };
                         context.Promotions.Add(existingProdPromo);
                         await context.SaveChangesAsync();
@@ -1315,7 +1315,7 @@ public static class BakeryDataSeeder
                     StartDate = today.AddDays(-10),
                     EndDate = today.AddDays(5),
                     Description = "Tự động giảm 12% (tối đa 100.000đ) cho hóa đơn từ 500.000đ",
-                    Status = PromotionStatus.Active
+                    Status = PromotionStatus.Inactive
                 };
                 context.Promotions.Add(p);
                 await context.SaveChangesAsync();
@@ -1357,7 +1357,7 @@ public static class BakeryDataSeeder
                 existingPromotionCount++;
             }
 
-            // 3. Product promo đang chạy
+            // 3. Product promo tạm dừng
             if (existingPromotionCount < 10 && existingPromoCodes.Add("SALE_MOUSSE") && allProducts.Count >= 4)
             {
                 var p = new Promotion
@@ -1368,7 +1368,7 @@ public static class BakeryDataSeeder
                     StartDate = today.AddDays(-5),
                     EndDate = today.AddDays(25),
                     Description = "Giảm trực tiếp 10% cho các dòng bánh Mousse tươi",
-                    Status = PromotionStatus.Active
+                    Status = PromotionStatus.Inactive
                 };
                 context.Promotions.Add(p);
                 await context.SaveChangesAsync();
@@ -1408,6 +1408,22 @@ public static class BakeryDataSeeder
                 await context.SaveChangesAsync();
                 existingPromotionCount++;
             }
+        }
+
+        // Đảm bảo hệ thống chỉ có tối đa 2 chương trình khuyến mãi đang hoạt động cùng lúc
+        var currentlyActivePromotions = await context.Promotions
+            .Where(p => p.Status == PromotionStatus.Active && p.StartDate <= today && p.EndDate >= today)
+            .OrderBy(p => p.PromotionCode == "BAKERY2026" ? 0 : p.PromotionCode == "SALE_TIRAMISU" ? 1 : 2)
+            .ThenBy(p => p.PromotionID)
+            .ToListAsync();
+
+        if (currentlyActivePromotions.Count > 2)
+        {
+            foreach (var extraPromo in currentlyActivePromotions.Skip(2))
+            {
+                extraPromo.Status = PromotionStatus.Inactive;
+            }
+            await context.SaveChangesAsync();
         }
 
         // 9.6 Bổ sung Nhà cung cấp (Supplier) đạt tối thiểu 10 NCC + phân công SupplierProduct
