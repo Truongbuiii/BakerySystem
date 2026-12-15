@@ -29,7 +29,7 @@ public class ProductService : IProductService
     {
         _context = context;
     }
-
+// Chức năng Tìm kiếm (Debounce), Lọc nâng cao, Sắp xếp & Phân trang
     public async Task<List<ProductDto>> GetProductsAsync(
         string? search = null, 
         int? categoryId = null, 
@@ -118,7 +118,7 @@ public class ProductService : IProductService
                 SoldCount = p.OrderDetails.Sum(od => od.Quantity)
             })
             .ToListAsync(cancellationToken);
-
+// Tải danh sách & 4 thẻ KPI
     public async Task<ProductStatsDto> GetProductStatsAsync(CancellationToken cancellationToken = default)
     {
         var total = await _context.Products.CountAsync(cancellationToken);
@@ -183,9 +183,14 @@ public class ProductService : IProductService
             SoldCount = p.OrderDetails.Sum(od => od.Quantity)
         };
     }
-
+// Chức năng Thêm mới sản phẩm
     public async Task<ProductDto> CreateProductAsync(CreateProductDto dto, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(dto.ProductName))
+            throw new InvalidOperationException("Tên sản phẩm không được để trống.");
+        if (dto.Price <= 0)
+            throw new InvalidOperationException("Giá bán sản phẩm phải lớn hơn 0.");
+
         var product = new Product
         {
             ProductName = dto.ProductName.Trim(),
@@ -217,9 +222,14 @@ public class ProductService : IProductService
             SoldCount = 0
         };
     }
-
+// chức năng Chỉnh sửa sản phẩm
     public async Task<bool> UpdateProductAsync(UpdateProductDto dto, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(dto.ProductName))
+            throw new InvalidOperationException("Tên sản phẩm không được để trống.");
+        if (dto.Price <= 0)
+            throw new InvalidOperationException("Giá bán sản phẩm phải lớn hơn 0.");
+
         var product = await _context.Products.FindAsync(new object[] { dto.ProductID }, cancellationToken);
         if (product == null) return false;
 
@@ -236,7 +246,7 @@ public class ProductService : IProductService
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }
-
+// Chức năng Bật / Tắt trạng thái bán nhanh
     public async Task<bool> ToggleProductStatusAsync(int id, CancellationToken cancellationToken = default)
     {
         var product = await _context.Products.FindAsync(new object[] { id }, cancellationToken);
@@ -247,6 +257,7 @@ public class ProductService : IProductService
         return true;
     }
 
+    // Chức năng Xóa hay ẩn an toàn tới sản phẩm muốn xóa nhưng đang có lịch sử bán hàng
     public async Task<(bool Success, string Message)> DeleteOrArchiveProductAsync(int id, CancellationToken cancellationToken = default)
     {
         var product = await _context.Products

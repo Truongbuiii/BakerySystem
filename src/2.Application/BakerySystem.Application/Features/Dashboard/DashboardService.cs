@@ -174,6 +174,7 @@ public class DashboardService : IDashboardService
 
         var activeCategoriesCount = await _context.Categories
             .AsNoTracking()
+            .Where(c => c.IsActive)
             .CountAsync(cancellationToken);
 
         var lowStockAlerts = activeProducts

@@ -2081,19 +2081,6 @@ else
     private string orderSearchQuery = string.Empty;
     private Order? selectedOrderForDetail;
 
-    private string webAdminApiBaseUrl
-    {
-        get => Preferences.Default.Get(
-            "WebAdminApiBaseUrl",
-            Preferences.Default.Get("DemoPaymentPublicBaseUrl", "http://192.168.1.100:5149"));
-        set
-        {
-            var baseUrl = value?.TrimEnd('/') ?? string.Empty;
-            Preferences.Default.Set("WebAdminApiBaseUrl", baseUrl);
-            Preferences.Default.Set("DemoPaymentPublicBaseUrl", baseUrl);
-        }
-    }
-
     private bool isManualPromotionOverride;
     private bool isAutoSelectingPromotion;
 
@@ -2228,40 +2215,10 @@ else
             }
 
             customerOrders = orders;
-            await SyncOrderStatusesFromWebAdminAsync();
         }
         catch (Exception ex)
         {
             Console.WriteLine("Orders load error: " + ex.Message);
-        }
-    }
-
-
-    private async Task SyncOrderStatusesFromWebAdminAsync()
-    {
-        if (customerOrders.Count == 0 || !Uri.TryCreate(webAdminApiBaseUrl, UriKind.Absolute, out var baseUri))
-            return;
-
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            var url = $"{baseUri.ToString().TrimEnd('/')}/api/mobile/orders/status";
-            using var response = await Http.PostAsJsonAsync(url, customerOrders.Select(order => order.OrderID).ToArray(), timeout.Token);
-            response.EnsureSuccessStatusCode();
-            var statuses = await response.Content.ReadFromJsonAsync<List<OrderStatusSyncDto>>(cancellationToken: timeout.Token);
-            if (statuses == null) return;
-
-            foreach (var latest in statuses)
-            {
-                var localOrder = customerOrders.FirstOrDefault(order => order.OrderID == latest.OrderId);
-                if (localOrder == null) continue;
-                localOrder.Status = latest.Status;
-                localOrder.PaymentStatus = latest.PaymentStatus;
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"WebAdmin status sync unavailable: {ex.Message}");
         }
     }
 
@@ -3212,13 +3169,6 @@ else
         OrderStatus.Cancelled => "Đã hủy",
         _ => status
     };
-
-    private sealed class OrderStatusSyncDto
-    {
-        public int OrderId { get; set; }
-        public string Status { get; set; } = string.Empty;
-        public string PaymentStatus { get; set; } = string.Empty;
-    }
 
     private string GetStatusCssClass(string status) => status switch
     {

@@ -860,21 +860,22 @@
 
     private static string GetOrderStatusText(string status) => status switch
     {
-        "Completed" => "Hoàn tất",
-        "Pending" => "Chờ xử lý",
-        "Confirmed" => "Đã nhận đơn",
-        "Baking" => "Đang nướng bánh",
-        "Shipping" => "Đang giao",
-        "Cancelled" => "Đã hủy",
+        OrderStatus.Completed => "Hoàn tất",
+        OrderStatus.Pending => "Chờ xử lý",
+        OrderStatus.Confirmed => "Đã nhận đơn",
+        OrderStatus.InProgress => "Đang làm bánh",
+        OrderStatus.Shipping => "Đang giao",
+        OrderStatus.Delivered => "Đã giao hàng",
+        OrderStatus.Cancelled => "Đã hủy",
         _ => status
     };
 
     private static string GetOrderStatusBadgeClass(string? status) => status switch
     {
-        "Completed" => "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40",
-        "Cancelled" => "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40",
-        "Pending" => "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40",
-        "Confirmed" or "Baking" or "Shipping" => "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40",
+        OrderStatus.Completed => "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40",
+        OrderStatus.Cancelled => "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40",
+        OrderStatus.Pending => "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40",
+        OrderStatus.Confirmed or OrderStatus.InProgress or OrderStatus.Shipping or OrderStatus.Delivered => "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40",
         _ => "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
     };
 
