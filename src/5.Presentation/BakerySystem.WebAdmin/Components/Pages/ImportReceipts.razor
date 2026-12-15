@@ -27,6 +27,68 @@
 </div>
 
 <div class="import-page-card max-w-6xl mx-auto">
+    <!-- 0. Tìm nhanh theo sản phẩm để tự động chọn Nhà cung cấp -->
+    <div class="mb-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+            <label class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 mb-0">
+                <iconify-icon icon="solar:magnifer-linear" class="text-primary text-base"></iconify-icon>
+                <span>Không nhớ nhà cung cấp? Tìm nhanh theo tên bánh cần nhập</span>
+            </label>
+            @if (!string.IsNullOrWhiteSpace(quickProductSearch))
+            {
+                <button type="button" class="text-xs text-slate-400 hover:text-slate-600" @onclick='() => quickProductSearch = string.Empty'>Xóa tìm kiếm</button>
+            }
+        </div>
+        <input class="bakery-input w-full line-control-height"
+               placeholder="Nhập tên bánh (ví dụ: Tiramisu, Croissant, Mousse...) để xem nhà cung cấp và chọn nhanh..."
+               @bind="quickProductSearch"
+               @bind:event="oninput"
+               disabled="@saving" />
+
+        @if (!string.IsNullOrWhiteSpace(quickProductSearch))
+        {
+            var matchedProducts = MatchedQuickProducts;
+            <div class="mt-2.5 space-y-2 max-h-56 overflow-y-auto pr-1">
+                @if (matchedProducts.Count == 0)
+                {
+                    <div class="text-xs text-slate-400 py-2 text-center">Không tìm thấy bánh nào phù hợp với "@quickProductSearch".</div>
+                }
+                else
+                {
+                    @foreach (var prod in matchedProducts)
+                    {
+                        var prodSuppliers = productSupplierOptions.Where(o => o.ProductID == prod.ProductID).ToList();
+                        <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">@prod.ProductName</div>
+                                <div class="text-[11px] text-slate-500">Tồn hiện tại: <strong>@prod.Quantity</strong> bánh · Giá bán: @prod.Price.ToString("N0") đ</div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                @if (prodSuppliers.Count == 0)
+                                {
+                                    <span class="bakery-badge bakery-badge-warning text-[11px]">Chưa phân công NCC</span>
+                                }
+                                else
+                                {
+                                    @foreach (var opt in prodSuppliers)
+                                    {
+                                        <button type="button"
+                                                class="bakery-btn bakery-btn-outline bakery-btn-sm text-xs"
+                                                @onclick="() => QuickPickProductAndSupplierAsync(opt)"
+                                                disabled="@saving">
+                                            <iconify-icon icon="solar:buildings-2-linear"></iconify-icon>
+                                            <span>@opt.SupplierCode · @opt.SupplierName@(opt.PurchasePrice > 0 ? $" ({opt.PurchasePrice:N0}đ)" : "")</span>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+
     <!-- 1. Thông tin chung của phiếu nhập -->
     <div class="import-header-grid">
         <div class="import-field-group">
@@ -99,7 +161,7 @@
                 <AuthorizeView Roles="Admin">
                     <Authorized>
                         <button type="button" class="bakery-btn bakery-btn-primary bakery-btn-sm" @onclick="OpenProductAssignment">
-                            + Chọn bánh cho nhà cung cấp này
+                            Chọn bánh cho nhà cung cấp này
                         </button>
                     </Authorized>
                     <NotAuthorized>
@@ -561,9 +623,59 @@
         await Load();
     }
 
+    private List<Product> allActiveProducts = [];
+    private List<ProductSupplierOption> productSupplierOptions = [];
+    private string quickProductSearch = string.Empty;
+
+    private List<Product> MatchedQuickProducts => string.IsNullOrWhiteSpace(quickProductSearch)
+        ? []
+        : allActiveProducts
+            .Where(p => p.ProductName.Contains(quickProductSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Take(8)
+            .ToList();
+
     private async Task Load()
     {
         suppliers = await Inventory.GetActiveSuppliersAsync();
+        allActiveProducts = await Inventory.GetProductsAsync();
+        productSupplierOptions = await Inventory.GetActiveProductSupplierOptionsAsync();
+    }
+
+    private async Task QuickPickProductAndSupplierAsync(ProductSupplierOption option)
+    {
+        if (supplierId != option.SupplierID)
+        {
+            supplierId = option.SupplierID;
+            products = await Inventory.GetProductsForSupplierAsync(supplierId);
+            purchasePrices = await Inventory.GetSupplierProductPricesAsync(supplierId);
+
+            var allowedIds = products.Select(product => product.ProductID).ToHashSet();
+            foreach (var line in lines.Where(line => line.ProductID > 0 && !allowedIds.Contains(line.ProductID)))
+            {
+                line.ProductID = 0;
+                line.Quantity = 0;
+                line.UnitPrice = 0;
+                linePriceModes.Remove(line);
+                unitPriceText.Remove(line);
+            }
+        }
+
+        var existingLine = lines.FirstOrDefault(l => l.ProductID == option.ProductID);
+        if (existingLine is null)
+        {
+            var targetLine = lines.FirstOrDefault(l => l.ProductID <= 0);
+            if (targetLine is null)
+            {
+                targetLine = new ImportLineInput();
+                lines.Add(targetLine);
+            }
+            targetLine.ProductID = option.ProductID;
+            ApplyPurchasePrice(targetLine);
+        }
+
+        quickProductSearch = string.Empty;
+        message = $"Đã chọn {option.SupplierCode} - {option.SupplierName} và thêm bánh \"{option.ProductName}\" vào phiếu nhập.";
+        saved = true;
     }
 
     private async Task SupplierChanged(ChangeEventArgs args)
@@ -639,6 +751,7 @@
             await Inventory.SaveSupplierProductsAsync(supplierId, assignedProductIds, assignmentPrices);
             products = await Inventory.GetProductsForSupplierAsync(supplierId);
             purchasePrices = await Inventory.GetSupplierProductPricesAsync(supplierId);
+            productSupplierOptions = await Inventory.GetActiveProductSupplierOptionsAsync();
             var allowedIds = products.Select(product => product.ProductID).ToHashSet();
             foreach (var line in lines.Where(line => line.ProductID > 0 && !allowedIds.Contains(line.ProductID)))
             {

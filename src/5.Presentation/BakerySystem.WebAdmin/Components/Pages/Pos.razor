@@ -681,6 +681,8 @@
     private string voucherCode = "";
     private string? voucherMessage;
     private decimal discountAmount = 0;
+    private bool isManualPromotionOverride = false;
+    private decimal selectedCustomerTotalSpent = 0;
     private string paymentMethod = "Cash";
     private bool isProcessing = false;
     private bool isQrPaymentModalOpen = false;
@@ -774,7 +776,7 @@
                 Quantity = 1
             });
         }
-        RecalculateDiscount();
+        AddOrUpdateCartCompleted();
     }
 
     private void UpdateQuantity(PosCartItem item, int delta)
@@ -788,13 +790,34 @@
         {
             item.Quantity = newQty;
         }
-        RecalculateDiscount();
+        AddOrUpdateCartCompleted();
     }
 
     private void RemoveFromCart(PosCartItem item)
     {
         cart.Remove(item);
-        RecalculateDiscount();
+        AddOrUpdateCartCompleted();
+    }
+
+    private void AddOrUpdateCartCompleted()
+    {
+        if (cart.Count == 0)
+        {
+            isManualPromotionOverride = false;
+            appliedPromo = null;
+            voucherCode = "";
+            discountAmount = 0;
+            voucherMessage = null;
+            return;
+        }
+
+        if (isManualPromotionOverride)
+        {
+            RecalculateDiscount();
+            return;
+        }
+
+        AutoSelectBestPromotion();
     }
 
     private void ClearCart()
@@ -804,6 +827,7 @@
         appliedPromo = null;
         discountAmount = 0;
         voucherMessage = null;
+        isManualPromotionOverride = false;
         ResetToWalkInCustomer();
     }
 
@@ -824,14 +848,18 @@
             if (found != null)
             {
                 selectedCustomer = found;
+                selectedCustomerTotalSpent = await PosService.GetCustomerTotalSpentAsync(found.CustomerID);
                 searchPhoneInput = "";
                 showQuickCreateCustomer = false;
+                AddOrUpdateCartCompleted();
             }
             else
             {
                 selectedCustomer = null;
+                selectedCustomerTotalSpent = 0;
                 customerSearchMessage = $"Số điện thoại {searchPhoneInput.Trim()} chưa có trong hệ thống.";
                 showQuickCreateCustomer = true;
+                AddOrUpdateCartCompleted();
             }
         }
         catch (Exception ex)
@@ -847,11 +875,14 @@
     private void ResetToWalkInCustomer()
     {
         selectedCustomer = null;
+        selectedCustomerTotalSpent = 0;
         searchPhoneInput = "";
         customerSearchMessage = null;
         showQuickCreateCustomer = false;
         newCustomerLastName = "";
         newCustomerFirstName = "";
+        if (cart.Count > 0)
+            AddOrUpdateCartCompleted();
     }
 
     private void OpenQuickCustomerModal()
@@ -888,6 +919,7 @@
 
     private void RemoveVoucher()
     {
+        isManualPromotionOverride = true;
         voucherCode = "";
         appliedPromo = null;
         discountAmount = 0;
@@ -968,8 +1000,96 @@
             return;
         }
 
+        isManualPromotionOverride = true;
         appliedPromo = promo;
         RecalculateDiscount();
+    }
+
+    private decimal EstimatePromotionDiscount(Promotion promo)
+    {
+        if (cart.Count == 0 || totalAmount <= 0)
+            return 0;
+
+        if (promo.StartDate.Date > DateTime.Today || promo.EndDate.Date < DateTime.Today)
+            return 0;
+
+        if (promo.PromotionInvoice is { UsageLimit: not null } invCheck && invCheck.UsedCount >= invCheck.UsageLimit.Value)
+            return 0;
+
+        decimal discount = 0;
+        if (promo.PromotionInvoice is { } inv)
+        {
+            if (inv.MinCustomerTotalSpent is > 0 && (selectedCustomer is null || selectedCustomerTotalSpent < inv.MinCustomerTotalSpent.Value))
+                return 0;
+
+            if (totalAmount < inv.MinOrderAmount)
+                return 0;
+
+            if (inv.DiscountAmount is > 0)
+            {
+                discount = inv.DiscountAmount.Value;
+            }
+            else
+            {
+                discount = totalAmount * (inv.DiscountPercent / 100m);
+                if (inv.MaxDiscountAmount is > 0 && discount > inv.MaxDiscountAmount.Value)
+                    discount = inv.MaxDiscountAmount.Value;
+            }
+        }
+        else if (promo.PromotionProducts.Count > 0)
+        {
+            var rulesById = promo.PromotionProducts.ToDictionary(r => r.ProductID);
+            foreach (var item in cart)
+            {
+                if (rulesById.TryGetValue(item.ProductID, out var rule))
+                {
+                    decimal itemDiscount;
+                    if (rule.DiscountAmount is > 0)
+                    {
+                        itemDiscount = rule.DiscountAmount.Value * item.Quantity;
+                    }
+                    else
+                    {
+                        itemDiscount = item.SubTotal * (rule.DiscountPercent / 100m);
+                        if (rule.MaxDiscountAmount is > 0 && itemDiscount > rule.MaxDiscountAmount.Value)
+                            itemDiscount = rule.MaxDiscountAmount.Value;
+                    }
+                    discount += itemDiscount;
+                }
+            }
+        }
+
+        return Math.Min(totalAmount, Math.Round(discount, 0, MidpointRounding.AwayFromZero));
+    }
+
+    private void AutoSelectBestPromotion()
+    {
+        Promotion? bestPromo = null;
+        decimal bestDiscount = 0;
+
+        foreach (var promo in availablePromotions)
+        {
+            var candidateDiscount = EstimatePromotionDiscount(promo);
+            if (candidateDiscount > bestDiscount)
+            {
+                bestDiscount = candidateDiscount;
+                bestPromo = promo;
+            }
+        }
+
+        if (bestPromo is null || bestDiscount <= 0)
+        {
+            appliedPromo = null;
+            voucherCode = "";
+            discountAmount = 0;
+            voucherMessage = null;
+            return;
+        }
+
+        appliedPromo = bestPromo;
+        voucherCode = bestPromo.PromotionCode;
+        discountAmount = bestDiscount;
+        voucherMessage = $"Đã tự động áp dụng mã {bestPromo.PromotionCode} tốt nhất (-{bestDiscount:N0}đ)";
     }
 
     private void RecalculateDiscount()

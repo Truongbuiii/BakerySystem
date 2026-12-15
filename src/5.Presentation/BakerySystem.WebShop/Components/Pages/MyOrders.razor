@@ -312,6 +312,75 @@ else
                     </div>
                 }
 
+                <!-- 1. Danh sách bánh đã đặt (Ưu tiên hiển thị trên cùng giống Admin) -->
+                <div class="order-modal-items-section">
+                    <div class="order-section-title">
+                        <span>Danh sách bánh đã đặt</span>
+                        <span class="bakery-badge bakery-badge-secondary">@totalCakeCount sản phẩm</span>
+                    </div>
+                    <div class="order-modal-items-list">
+                        @foreach (var detail in selectedOrder.OrderDetails)
+                        {
+                            <div class="order-modal-item">
+                                <div class="myorder-item-left">
+                                    <img src="@WebCartService.ResolveProductImageUrl(detail.Product)"
+                                         alt="@detail.Product?.ProductName"
+                                         class="order-modal-item-img"
+                                         onerror="this.src='/assets/images/products/default-bakery.svg'" />
+                                    <div class="min-w-0">
+                                        <div class="myorder-item-name">@(detail.Product?.ProductName ?? $"Món #{detail.ProductID}")</div>
+                                        @if (!string.IsNullOrWhiteSpace(detail.Product?.Category?.CategoryName))
+                                        {
+                                            <div class="order-modal-item-cat">@detail.Product.Category.CategoryName</div>
+                                        }
+                                        <div class="myorder-item-sub">
+                                            @($"{detail.UnitPrice:N0}đ") &times; @detail.Quantity
+                                            @if (detail.DiscountAmount > 0)
+                                            {
+                                                <span class="order-modal-item-discount">Giảm @($"{detail.DiscountAmount:N0}đ")</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <span class="myorder-item-price">@($"{detail.SubTotal:N0}đ")</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- 2. Tổng kết tiền (Hiển thị ngay dưới sản phẩm) -->
+                <div class="order-modal-summary">
+                    <div class="order-summary-row">
+                        <span>Tạm tính (@totalCakeCount bánh)</span>
+                        <strong>@($"{selectedOrder.TotalAmount:N0}đ")</strong>
+                    </div>
+                    @if (selectedOrder.DiscountAmount > 0)
+                    {
+                        <div class="order-summary-row is-discount">
+                            <span>
+                                Giảm giá khuyến mãi
+                                @if (!string.IsNullOrWhiteSpace(voucherCode))
+                                {
+                                    <span>(@voucherCode)</span>
+                                }
+                            </span>
+                            <strong>-@($"{selectedOrder.DiscountAmount:N0}đ")</strong>
+                        </div>
+                    }
+                    @if (isSelectedOnline)
+                    {
+                        <div class="order-summary-row is-shipping">
+                            <span>Phí giao hàng</span>
+                            <strong>Miễn phí (Freeship)</strong>
+                        </div>
+                    }
+                    <div class="order-summary-total">
+                        <span>Tổng thanh toán</span>
+                        <strong>@($"{selectedOrder.FinalAmount:N0}đ")</strong>
+                    </div>
+                </div>
+
+                <!-- 3. Thông tin nhận bánh & Thanh toán (Hiển thị phía dưới) -->
                 <div class="order-modal-info-grid">
                     <div class="order-info-card">
                         <div class="order-info-card-head">
@@ -393,72 +462,6 @@ else
                         </div>
                     </div>
                 }
-
-                <div class="order-modal-items-section">
-                    <div class="order-section-title">
-                        <span>Danh sách bánh đã đặt</span>
-                        <span class="bakery-badge bakery-badge-secondary">@totalCakeCount sản phẩm</span>
-                    </div>
-                    <div class="order-modal-items-list">
-                        @foreach (var detail in selectedOrder.OrderDetails)
-                        {
-                            <div class="order-modal-item">
-                                <div class="myorder-item-left">
-                                    <img src="@WebCartService.ResolveProductImageUrl(detail.Product)"
-                                         alt="@detail.Product?.ProductName"
-                                         class="order-modal-item-img"
-                                         onerror="this.src='/assets/images/products/default-bakery.svg'" />
-                                    <div class="min-w-0">
-                                        <div class="myorder-item-name">@(detail.Product?.ProductName ?? $"Món #{detail.ProductID}")</div>
-                                        @if (!string.IsNullOrWhiteSpace(detail.Product?.Category?.CategoryName))
-                                        {
-                                            <div class="order-modal-item-cat">@detail.Product.Category.CategoryName</div>
-                                        }
-                                        <div class="myorder-item-sub">
-                                            @($"{detail.UnitPrice:N0}đ") &times; @detail.Quantity
-                                            @if (detail.DiscountAmount > 0)
-                                            {
-                                                <span class="order-modal-item-discount">Giảm @($"{detail.DiscountAmount:N0}đ")</span>
-                                            }
-                                        </div>
-                                    </div>
-                                </div>
-                                <span class="myorder-item-price">@($"{detail.SubTotal:N0}đ")</span>
-                            </div>
-                        }
-                    </div>
-                </div>
-
-                <div class="order-modal-summary">
-                    <div class="order-summary-row">
-                        <span>Tạm tính (@totalCakeCount bánh)</span>
-                        <strong>@($"{selectedOrder.TotalAmount:N0}đ")</strong>
-                    </div>
-                    @if (selectedOrder.DiscountAmount > 0)
-                    {
-                        <div class="order-summary-row is-discount">
-                            <span>
-                                Giảm giá khuyến mãi
-                                @if (!string.IsNullOrWhiteSpace(voucherCode))
-                                {
-                                    <span>(@voucherCode)</span>
-                                }
-                            </span>
-                            <strong>-@($"{selectedOrder.DiscountAmount:N0}đ")</strong>
-                        </div>
-                    }
-                    @if (isSelectedOnline)
-                    {
-                        <div class="order-summary-row is-shipping">
-                            <span>Phí giao hàng</span>
-                            <strong>Miễn phí (Freeship)</strong>
-                        </div>
-                    }
-                    <div class="order-summary-total">
-                        <span>Tổng thanh toán</span>
-                        <strong>@($"{selectedOrder.FinalAmount:N0}đ")</strong>
-                    </div>
-                </div>
             </div>
 
             <div class="bakery-modal-footer">

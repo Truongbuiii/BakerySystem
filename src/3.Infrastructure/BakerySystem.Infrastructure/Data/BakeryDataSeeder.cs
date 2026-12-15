@@ -1579,6 +1579,53 @@ public static class BakeryDataSeeder
             }
         }
 
+        // Đảm bảo tháng hiện tại luôn có ít nhất 1 phiếu nhập kho đã hoàn tất để KPI "Chi nhập kho" không bị 0đ
+        var currentMonthStart = new DateTime(today.Year, today.Month, 1);
+        var hasCurrentMonthCompletedImport = await context.ImportReceipts
+            .AnyAsync(r => r.Status == ImportReceiptStatus.Completed && r.ReceiptDate >= currentMonthStart && r.ReceiptDate <= now);
+
+        if (!hasCurrentMonthCompletedImport && activeSuppliers.Count > 0 && allEmployees.Count > 0 && allProducts.Count >= 2)
+        {
+            var sup = activeSuppliers[0];
+            var emp = allEmployees[0];
+            var p1 = allProducts[0];
+            var p2 = allProducts[1];
+            var u1 = Math.Round(p1.Price * 0.58m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+            var u2 = Math.Round(p2.Price * 0.58m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+            var q1 = 12;
+            var q2 = 10;
+            var sub1 = u1 * q1;
+            var sub2 = u2 * q2;
+            var receiptDate = today.AddDays(-Math.Min(3, Math.Max(0, today.Day - 1))).AddHours(9);
+            if (receiptDate > now) receiptDate = now.AddHours(-2);
+
+            var monthReceipt = new ImportReceipt
+            {
+                SupplierID = sup.SupplierID,
+                EmployeeID = emp.EmployeeID,
+                ReceiptDate = receiptDate,
+                Note = "Nhập bổ sung bánh tươi và nguyên liệu định kỳ trong tháng",
+                Status = ImportReceiptStatus.Completed,
+                TotalAmount = sub1 + sub2
+            };
+            monthReceipt.ImportReceiptDetails.Add(new ImportReceiptDetail
+            {
+                ProductID = p1.ProductID,
+                Quantity = q1,
+                UnitPrice = u1,
+                SubTotal = sub1
+            });
+            monthReceipt.ImportReceiptDetails.Add(new ImportReceiptDetail
+            {
+                ProductID = p2.ProductID,
+                Quantity = q2,
+                UnitPrice = u2,
+                SubTotal = sub2
+            });
+            context.ImportReceipts.Add(monthReceipt);
+            await context.SaveChangesAsync();
+        }
+
         // 9.8 Bổ sung Đơn hàng (Orders) đạt tối thiểu 20 đơn & rải đều 4 quý + 7 ngày gần nhất để biểu đồ thống kê không bị trống
         var allCustomers = await context.Customers.OrderBy(c => c.CustomerID).ToListAsync();
         var activeProducts = allProducts.Where(p => p.IsActive).ToList();
@@ -1753,6 +1800,100 @@ public static class BakeryDataSeeder
                 var isPos = r % 2 == 0;
                 var pay = isPos ? "Cash" : PaymentMethod.MoMo;
                 ordersToAdd.Add(BuildSampleOrder(50 + r, targetDate, isPos, OrderStatus.Completed, pay, null, r == 1 ? 0.10m : 0m));
+            }
+
+            // D. Đảm bảo mỗi sản phẩm đang bán đều có ít nhất 1 đơn Completed ở từng quý đã qua (Q1..currentQuarter) để bảng ma trận Quý không có ô 0đ
+            var existingProductQuarters = await context.OrderDetails
+                .AsNoTracking()
+                .Where(d => d.Order.Status == OrderStatus.Completed && d.Order.OrderDate >= yearStart && d.Order.OrderDate <= now)
+                .Select(d => new { d.ProductID, Quarter = (d.Order.OrderDate.Month - 1) / 3 + 1 })
+                .Distinct()
+                .ToListAsync();
+
+            var coveredProductQuarters = existingProductQuarters
+                .Select(x => (x.ProductID, x.Quarter))
+                .ToHashSet();
+
+            foreach (var pendingOrder in ordersToAdd.Where(o => o.Status == OrderStatus.Completed && o.OrderDate.Year == today.Year))
+            {
+                var qNum = (pendingOrder.OrderDate.Month - 1) / 3 + 1;
+                foreach (var detail in pendingOrder.OrderDetails)
+                {
+                    coveredProductQuarters.Add((detail.ProductID, qNum));
+                }
+            }
+
+            for (int q = 1; q <= currentQuarter; q++)
+            {
+                var missingProducts = activeProducts
+                    .Where(p => !coveredProductQuarters.Contains((p.ProductID, q)))
+                    .ToList();
+
+                if (missingProducts.Count == 0)
+                    continue;
+
+                var qStartMonth = (q - 1) * 3 + 1;
+                var qEndMonth = Math.Min(today.Month, q * 3);
+                var chunkIndex = 0;
+
+                foreach (var batch in missingProducts.Chunk(3))
+                {
+                    var targetMonth = qStartMonth + (chunkIndex % Math.Max(1, qEndMonth - qStartMonth + 1));
+                    var maxDay = targetMonth == today.Month ? Math.Max(1, today.Day - 1) : 24;
+                    var targetDay = Math.Min(maxDay, 6 + (chunkIndex * 5) % Math.Max(1, maxDay - 5));
+                    var targetDate = new DateTime(today.Year, targetMonth, targetDay, 10 + (chunkIndex * 2) % 8, 20, 0);
+                    if (targetDate > now) targetDate = now.AddHours(-2);
+
+                    var isPos = (q + chunkIndex) % 2 == 0;
+                    var cust = isPos
+                        ? posCustomers[(q * 7 + chunkIndex) % posCustomers.Count]
+                        : onlineCustomers[(q * 7 + chunkIndex) % onlineCustomers.Count];
+                    var emp = allEmployees.Count > 0 ? allEmployees[(q + chunkIndex) % allEmployees.Count] : null;
+                    var pay = isPos ? "Cash" : (chunkIndex % 2 == 0 ? PaymentMethod.BankTransfer : PaymentMethod.VNPAY);
+
+                    var order = new Order
+                    {
+                        CustomerID = cust.CustomerID,
+                        EmployeeID = emp?.EmployeeID,
+                        OrderDate = targetDate,
+                        ReceiverName = cust.FullName,
+                        ReceiverPhone = cust.Phone,
+                        ShippingAddress = isPos
+                            ? "Nhận tại quầy BakerySystem"
+                            : (!string.IsNullOrWhiteSpace(cust.Address) ? cust.Address : "123 Lê Lợi, Quận 1, TP.HCM"),
+                        Note = isPos ? $"Bán tại quầy Quý {q}" : $"Đơn đặt bánh online Quý {q}",
+                        PaymentMethod = pay,
+                        PaymentStatus = PaymentStatus.Paid,
+                        Status = OrderStatus.Completed
+                    };
+
+                    decimal total = 0m;
+                    for (int idx = 0; idx < batch.Length; idx++)
+                    {
+                        var prod = batch[idx];
+                        var qty = 1 + ((q + chunkIndex + idx) % 3);
+                        var sub = prod.Price * qty;
+                        total += sub;
+                        order.OrderDetails.Add(new OrderDetail
+                        {
+                            ProductID = prod.ProductID,
+                            Quantity = qty,
+                            UnitPrice = prod.Price,
+                            DiscountAmount = 0m,
+                            SubTotal = sub
+                        });
+                        coveredProductQuarters.Add((prod.ProductID, q));
+                    }
+
+                    var discount = chunkIndex % 2 == 1
+                        ? Math.Round(total * 0.05m / 1000m, MidpointRounding.AwayFromZero) * 1000m
+                        : 0m;
+                    order.TotalAmount = total;
+                    order.DiscountAmount = discount;
+                    order.FinalAmount = Math.Max(0m, total - discount);
+                    ordersToAdd.Add(order);
+                    chunkIndex++;
+                }
             }
 
             if (ordersToAdd.Count > 0)

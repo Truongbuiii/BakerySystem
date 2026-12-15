@@ -186,31 +186,28 @@
         {
             <div class="overflow-x-auto">
                 <table id="import-receipts-management-table" class="bakery-table w-full text-sm">
-                    <thead><tr><th>Mã phiếu</th><th>Ngày</th><th>Trạng thái</th><th class="text-right">Tổng tiền</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>Mã phiếu</th>
+                            <th>Ngày</th>
+                            <th>Trạng thái</th>
+                            <th class="text-right">Tổng tiền</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         @foreach (var receipt in PagedReceipts)
                         {
                             <tr class="bakery-row-clickable @(selected?.ReceiptID == receipt.ReceiptID ? "bakery-row-selected" : "")"
                                 @onclick="() => selected = receipt">
-                                <td class="font-mono font-semibold">PN-@receipt.ReceiptID.ToString("D6")</td>
-                                <td>@receipt.ReceiptDate.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="font-mono font-semibold whitespace-nowrap">PN-@receipt.ReceiptID.ToString("D6")</td>
+                                <td class="whitespace-nowrap">@receipt.ReceiptDate.ToString("dd/MM/yyyy HH:mm")</td>
                                 <td>
-                                    <span class="bakery-badge @ImportReceiptStatus.GetBadgeClass(receipt.Status) text-[11px] py-0.5 px-2">
+                                    <span class="bakery-badge @ImportReceiptStatus.GetBadgeClass(receipt.Status) text-[11px] py-0.5 px-2 whitespace-nowrap">
                                         @ImportReceiptStatus.GetLabel(receipt.Status)
                                     </span>
                                 </td>
-                                <td class="text-right">
-                                    <div class="flex items-center justify-end gap-1.5">
-                                        <span class="font-semibold">@receipt.TotalAmount.ToString("N0") đ</span>
-                                        @if (receipt.Status == ImportReceiptStatus.Pending)
-                                        {
-                                            <button type="button" class="bakery-btn bakery-btn-primary text-[10px] py-0.5 px-2 font-bold"
-                                                    title="Duyệt và cộng tồn kho"
-                                                    @onclick="() => PromptComplete(receipt)" @onclick:stopPropagation="true">
-                                                Duyệt
-                                            </button>
-                                        }
-                                    </div>
+                                <td class="text-right font-semibold whitespace-nowrap tabular-nums">
+                                    @receipt.TotalAmount.ToString("N0") đ
                                 </td>
                             </tr>
                         }
@@ -311,18 +308,10 @@
                     }
                     else if (selected.Status == ImportReceiptStatus.Completed)
                     {
-                        <div class="text-xs text-slate-500">
-                            @(isAdmin
-                                ? "Phiếu đã nhập kho thành công. Nếu phát hiện lập nhầm số lượng, bạn có thể hủy phiếu để hoàn tác tồn kho."
-                                : "Phiếu đã nhập kho thành công. Chỉ Quản trị viên mới có quyền hủy hoàn tác kho.")
+                        <div class="w-full text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                            <iconify-icon icon="solar:shield-check-bold" class="mr-1"></iconify-icon>
+                            Phiếu đã nhập kho thành công và đã khóa chứng từ để bảo toàn tồn kho, giá vốn và số liệu báo cáo.
                         </div>
-                        @if (isAdmin)
-                        {
-                            <button class="bakery-btn bakery-btn-danger bakery-btn-sm" @onclick="() => PromptCancel(selected)" disabled="@isProcessing">
-                                <iconify-icon icon="solar:trash-bin-trash-linear" class="mr-1"></iconify-icon>
-                                Hủy phiếu (Hoàn tác kho)
-                            </button>
-                        }
                     }
                     else if (selected.Status == ImportReceiptStatus.Cancelled)
                     {
@@ -393,18 +382,9 @@
                 <button type="button" class="text-slate-400 hover:text-slate-600 text-lg" @onclick="CloseCancelModal">×</button>
             </div>
             <div class="bakery-modal-body space-y-3">
-                @if (receiptToCancel.Status == ImportReceiptStatus.Completed)
-                {
-                    <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 text-xs border border-rose-200 dark:border-rose-800">
-                        <strong>Lưu ý quan trọng:</strong> Phiếu này đã từng cộng tồn kho. Khi hủy, hệ thống sẽ <strong>trừ ngược lại</strong> số lượng tương ứng của các sản phẩm trong kho.
-                    </div>
-                }
-                else
-                {
-                    <p class="text-sm text-slate-600 dark:text-slate-300 mb-0">
-                        Bạn có chắc chắn muốn hủy phiếu nhập tạm này không? Phiếu sẽ chuyển sang trạng thái "Đã hủy".
-                    </p>
-                }
+                <p class="text-sm text-slate-600 dark:text-slate-300 mb-0">
+                    Bạn có chắc chắn muốn hủy phiếu nhập tạm này không? Phiếu sẽ chuyển sang trạng thái "Đã hủy" và không ảnh hưởng tới tồn kho.
+                </p>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Lý do hủy
                     <input class="bakery-input mt-1 w-full" placeholder="Ví dụ: Nhập nhầm số lượng, sai nhà cung cấp..." @bind="cancelReason" />
@@ -686,7 +666,7 @@
 
     private void PromptCancel(ImportReceipt receipt)
     {
-        if (!isAdmin) return;
+        if (!isAdmin || receipt.Status != ImportReceiptStatus.Pending) return;
         receiptToCancel = receipt;
         cancelReason = string.Empty;
         cancelError = null;
@@ -710,9 +690,7 @@
         try
         {
             await Inventory.CancelReceiptAsync(receiptToCancel.ReceiptID, cancelReason);
-            actionMessage = receiptToCancel.Status == ImportReceiptStatus.Completed
-                ? $"Đã hủy phiếu PN-{receiptToCancel.ReceiptID:D6} và hoàn tác trừ tồn kho thành công."
-                : $"Đã hủy phiếu tạm PN-{receiptToCancel.ReceiptID:D6}.";
+            actionMessage = $"Đã hủy phiếu tạm PN-{receiptToCancel.ReceiptID:D6}.";
             actionSuccess = true;
             CloseCancelModal();
             await LoadAsync();

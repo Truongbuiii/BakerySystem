@@ -2094,14 +2094,30 @@ else
         }
     }
 
+    private bool isManualPromotionOverride;
+    private bool isAutoSelectingPromotion;
+
     protected override async Task OnInitializedAsync()
     {
-        CartService.OnChange += StateHasChanged;
+        CartService.OnChange += HandleCartChanged;
         CustomerSession.OnAuthChanged += HandleAuthChanged;
         SyncCustomerInfoToCheckout();
         await LoadDataAsync();
         _ = RefreshOrdersPeriodicallyAsync(orderRefreshCancellation.Token);
         _ = RefreshCatalogPeriodicallyAsync(orderRefreshCancellation.Token);
+    }
+
+    private void HandleCartChanged()
+    {
+        if (!CartService.Items.Any())
+        {
+            isManualPromotionOverride = false;
+        }
+        if (!isAutoSelectingPromotion)
+        {
+            AutoSelectBestPromotion();
+        }
+        _ = InvokeAsync(StateHasChanged);
     }
 
 
@@ -2442,11 +2458,10 @@ else
         if (product.Quantity <= 0 || !RequireLoginForCart()) return;
         var existing = CartService.Items.FirstOrDefault(i => i.ProductID == product.ProductID);
         if (existing != null && existing.Quantity >= product.Quantity) return;
-        var offer = GetProductOffer(product, 1);
         CartService.AddItem(product, 1);
-        if (TryAutoApplyProductOffer(offer))
+        if (AutoSelectBestPromotion() && CartService.AppliedPromotion is not null)
         {
-            ShowToast($"Đã thêm {product.ProductName} & áp dụng giảm {offer!.BadgeLabel}!");
+            ShowToast($"Đã thêm {product.ProductName} & áp dụng mã {CartService.AppliedPromotion.PromotionCode} (-{CartService.DiscountAmount:N0}đ)!");
         }
     }
 
@@ -2475,28 +2490,63 @@ else
 
         if (selectedProduct != null && selectedProduct.Quantity > 0 && modalQuantity > 0)
         {
-            var offer = GetProductOffer(selectedProduct, modalQuantity);
             CartService.AddItem(selectedProduct, modalQuantity);
-            if (TryAutoApplyProductOffer(offer))
+            if (AutoSelectBestPromotion() && CartService.AppliedPromotion is not null)
             {
-                ShowToast($"Đã thêm {selectedProduct.ProductName} & áp dụng giảm {offer!.BadgeLabel}!");
+                ShowToast($"Đã thêm {selectedProduct.ProductName} & áp dụng mã {CartService.AppliedPromotion.PromotionCode} (-{CartService.DiscountAmount:N0}đ)!");
             }
             CloseProductModal();
         }
     }
 
-    private bool TryAutoApplyProductOffer(ProductOfferInfo? offer)
+    private bool AutoSelectBestPromotion()
     {
-        if (offer is null || offer.DiscountAmount <= 0 || !string.IsNullOrEmpty(CartService.AppliedVoucherCode))
+        if (isAutoSelectingPromotion || isManualPromotionOverride)
             return false;
 
-        if (CartService.ApplyPromotion(offer.Promotion))
+        isAutoSelectingPromotion = true;
+        try
         {
-            voucherMessage = $"Đã tự động áp dụng ưu đãi {offer.Promotion.PromotionCode} ({offer.BadgeLabel})!";
-            return true;
-        }
+            if (!CartService.Items.Any())
+            {
+                if (!string.IsNullOrEmpty(CartService.AppliedVoucherCode))
+                    CartService.RemoveVoucher();
+                voucherMessage = string.Empty;
+                return false;
+            }
 
-        return false;
+            var best = promotions
+                .Select(p => new VoucherEntry(p, GetVoucherEligibility(p)))
+                .Where(x => x.Eligibility.IsEligible && x.Eligibility.EstimatedDiscount > 0)
+                .OrderByDescending(x => x.Eligibility.EstimatedDiscount)
+                .FirstOrDefault();
+
+            if (best is null)
+            {
+                if (!string.IsNullOrEmpty(CartService.AppliedVoucherCode))
+                    CartService.RemoveVoucher();
+                voucherMessage = string.Empty;
+                return false;
+            }
+
+            if (CartService.AppliedPromotion?.PromotionID == best.Promotion.PromotionID)
+            {
+                voucherMessage = $"Đã tự động áp dụng ưu đãi tốt nhất {best.Promotion.PromotionCode} (-{best.Eligibility.EstimatedDiscount:N0}đ)!";
+                return false;
+            }
+
+            if (CartService.ApplyPromotion(best.Promotion))
+            {
+                voucherMessage = $"Đã tự động áp dụng ưu đãi tốt nhất {best.Promotion.PromotionCode} (-{best.Eligibility.EstimatedDiscount:N0}đ)!";
+                return true;
+            }
+
+            return false;
+        }
+        finally
+        {
+            isAutoSelectingPromotion = false;
+        }
     }
 
     private void OpenCart()
@@ -2640,6 +2690,7 @@ else
 
         if (CartService.ApplyPromotion(promo))
         {
+            isManualPromotionOverride = true;
             voucherMessage = $"Áp dụng thành công mã {promo.PromotionCode}: Giảm {eligibility.EstimatedDiscount:N0}đ!";
             ShowToast($"Đã áp dụng mã {promo.PromotionCode} (-{eligibility.EstimatedDiscount:N0}đ)!");
 
@@ -2661,6 +2712,7 @@ else
 
     private void RemoveAppliedVoucher()
     {
+        isManualPromotionOverride = true;
         CartService.RemoveVoucher();
         voucherMessage = string.Empty;
         ShowToast("Đã bỏ áp dụng voucher.");
@@ -2699,6 +2751,7 @@ else
 
         if (CartService.ApplyPromotion(promo))
         {
+            isManualPromotionOverride = true;
             voucherMessage = $"Áp dụng thành công mã {promo.PromotionCode}: Giảm {eligibility.EstimatedDiscount:N0}đ!";
             ShowToast($"Đã áp dụng mã {promo.PromotionCode} (-{eligibility.EstimatedDiscount:N0}đ)!");
             quickVoucherCode = string.Empty;
@@ -2741,6 +2794,7 @@ else
 
         if (CartService.ApplyPromotion(promo))
         {
+            isManualPromotionOverride = true;
             voucherMessage = $"Áp dụng thành công mã {promo.PromotionCode}: Giảm {eligibility.EstimatedDiscount:N0}đ!";
             ShowToast($"Đã áp dụng mã {promo.PromotionCode} (-{eligibility.EstimatedDiscount:N0}đ)!");
             voucherInput = string.Empty;
@@ -3194,7 +3248,7 @@ else
     {
         orderRefreshCancellation.Cancel();
         orderRefreshCancellation.Dispose();
-        CartService.OnChange -= StateHasChanged;
+        CartService.OnChange -= HandleCartChanged;
         CustomerSession.OnAuthChanged -= HandleAuthChanged;
     }
 }

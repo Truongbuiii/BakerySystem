@@ -14,6 +14,15 @@ public sealed class ImportReceiptInput
     public string Status { get; set; } = ImportReceiptStatus.Completed;
     public List<ImportLineInput> Lines { get; set; } = [];
 }
+public sealed record ProductSupplierOption(
+    int ProductID,
+    string ProductName,
+    int CurrentStock,
+    int SupplierID,
+    string SupplierCode,
+    string SupplierName,
+    decimal PurchasePrice);
+
 public sealed class InventoryService(IBakeryDbContext db)
 {
     public Task<List<Supplier>> GetSuppliersAsync(CancellationToken ct = default) => db.Suppliers
@@ -168,6 +177,21 @@ public sealed class InventoryService(IBakeryDbContext db)
         db.SupplierProducts.AsNoTracking()
             .Where(x => x.SupplierID == supplierId && x.Supplier.IsActive && x.Product.IsActive)
             .Select(x => x.Product).OrderBy(x => x.ProductName).ToListAsync(ct);
+
+    public Task<List<ProductSupplierOption>> GetActiveProductSupplierOptionsAsync(CancellationToken ct = default) =>
+        db.SupplierProducts.AsNoTracking()
+            .Where(x => x.Supplier.IsActive && x.Product.IsActive)
+            .OrderBy(x => x.Product.ProductName)
+            .ThenBy(x => x.Supplier.SupplierName)
+            .Select(x => new ProductSupplierOption(
+                x.ProductID,
+                x.Product.ProductName,
+                x.Product.Quantity,
+                x.SupplierID,
+                x.Supplier.SupplierCode,
+                x.Supplier.SupplierName,
+                x.PurchasePrice))
+            .ToListAsync(ct);
 
     public async Task SaveSupplierProductsAsync(
         int supplierId,
@@ -377,35 +401,8 @@ public sealed class InventoryService(IBakeryDbContext db)
         if (receipt.Status == ImportReceiptStatus.Cancelled)
             throw new InvalidOperationException("Phiếu nhập này đã bị hủy trước đó.");
 
-        if (receipt.Status == ImportReceiptStatus.Completed)
-        {
-            var productIds = receipt.ImportReceiptDetails.Select(d => d.ProductID).Distinct().ToList();
-            var products = await db.Products
-                .Where(p => productIds.Contains(p.ProductID))
-                .ToDictionaryAsync(p => p.ProductID, ct);
-
-            // Kiểm tra số lượng tồn kho có đủ để hoàn tác không
-            foreach (var detail in receipt.ImportReceiptDetails)
-            {
-                if (products.TryGetValue(detail.ProductID, out var product))
-                {
-                    if (product.Quantity < detail.Quantity)
-                    {
-                        throw new InvalidOperationException(
-                            $"Không thể hoàn tác phiếu nhập vì sản phẩm '{product.ProductName}' hiện chỉ còn tồn {product.Quantity} cái trong kho (ít hơn {detail.Quantity} cái đã nhập), hàng có thể đã được xuất bán.");
-                    }
-                }
-            }
-
-            // Hoàn tác trừ lại tồn kho
-            foreach (var detail in receipt.ImportReceiptDetails)
-            {
-                if (products.TryGetValue(detail.ProductID, out var product))
-                {
-                    product.Quantity -= detail.Quantity;
-                }
-            }
-        }
+        if (receipt.Status != ImportReceiptStatus.Pending)
+            throw new InvalidOperationException("Phiếu nhập đã hoàn tất và cộng tồn kho nên đã được khóa chứng từ, không thể hủy.");
 
         receipt.Status = ImportReceiptStatus.Cancelled;
         if (!string.IsNullOrWhiteSpace(cancelReason))
