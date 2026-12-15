@@ -186,6 +186,11 @@ public class ProductService : IProductService
 
     public async Task<ProductDto> CreateProductAsync(CreateProductDto dto, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(dto.ProductName))
+            throw new InvalidOperationException("Tên sản phẩm không được để trống.");
+        if (dto.Price <= 0)
+            throw new InvalidOperationException("Giá bán sản phẩm phải lớn hơn 0.");
+
         var product = new Product
         {
             ProductName = dto.ProductName.Trim(),
@@ -220,6 +225,11 @@ public class ProductService : IProductService
 
     public async Task<bool> UpdateProductAsync(UpdateProductDto dto, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(dto.ProductName))
+            throw new InvalidOperationException("Tên sản phẩm không được để trống.");
+        if (dto.Price <= 0)
+            throw new InvalidOperationException("Giá bán sản phẩm phải lớn hơn 0.");
+
         var product = await _context.Products.FindAsync(new object[] { dto.ProductID }, cancellationToken);
         if (product == null) return false;
 
