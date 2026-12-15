@@ -11,6 +11,230 @@
     border-color: #334155;
 }
 
+/* 0. Thanh tìm nhanh bánh theo Nhà cung cấp */
+.import-quick-lookup {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1rem 1.15rem;
+    margin-bottom: 1.25rem;
+}
+
+:global(html.dark) .import-quick-lookup {
+    background: rgba(15, 23, 42, 0.45);
+    border-color: #334155;
+}
+
+.import-quick-lookup-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+}
+
+.import-quick-lookup-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #334155;
+    margin: 0;
+}
+
+.import-quick-lookup-title iconify-icon {
+    font-size: 1rem;
+    color: #2563eb;
+}
+
+:global(html.dark) .import-quick-lookup-title {
+    color: #e2e8f0;
+}
+
+.import-quick-clear-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    background: transparent;
+    border: none;
+    padding: 0.15rem 0.4rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.import-quick-clear-btn:hover {
+    color: #ef4444;
+    background: rgba(239, 68, 68, 0.08);
+}
+
+.import-quick-search-wrap {
+    position: relative;
+}
+
+.import-quick-search-icon {
+    position: absolute;
+    left: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 1rem;
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.import-quick-search-input {
+    padding-left: 2.35rem !important;
+    background: #ffffff !important;
+}
+
+:global(html.dark) .import-quick-search-input {
+    background: #0f172a !important;
+}
+
+.import-quick-results {
+    margin-top: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    max-height: 270px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+
+.import-quick-empty {
+    text-align: center;
+    font-size: 0.8125rem;
+    color: #64748b;
+    padding: 0.85rem;
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    border-radius: 10px;
+}
+
+.import-quick-row {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    padding: 0.7rem 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.import-quick-row:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+}
+
+:global(html.dark) .import-quick-row {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+.import-quick-prod {
+    min-width: 210px;
+    flex: 1 1 220px;
+}
+
+.import-quick-prod-name {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.3;
+    margin-bottom: 0.2rem;
+}
+
+:global(html.dark) .import-quick-prod-name {
+    color: #f8fafc;
+}
+
+.import-quick-prod-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.import-quick-dot {
+    color: #cbd5e1;
+}
+
+.import-quick-suppliers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.45rem;
+}
+
+.import-quick-supplier-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.38rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #1e40af;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    line-height: 1.2;
+}
+
+.import-quick-supplier-btn:hover:not(:disabled) {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+}
+
+.import-quick-supplier-btn:hover:not(:disabled) .import-quick-ncc-code,
+.import-quick-supplier-btn:hover:not(:disabled) .import-quick-ncc-price {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+
+.import-quick-ncc-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #dbeafe;
+    color: #1d4ed8;
+    padding: 0.1rem 0.4rem;
+    border-radius: 6px;
+}
+
+.import-quick-ncc-price {
+    font-weight: 700;
+    color: #047857;
+    background: #ecfdf5;
+    padding: 0.1rem 0.42rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+}
+
+.import-quick-unassigned {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #b45309;
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+}
+
 .import-header-grid {
     display: grid;
     grid-template-columns: 1fr;

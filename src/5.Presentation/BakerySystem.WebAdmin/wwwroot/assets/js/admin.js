@@ -454,42 +454,48 @@ window.bakeryPdf = {
 
         if (data.orders && data.orders.length > 0) {
             sections.push(
-                '<div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Đơn hàng</div>' +
+                '<div class="bakery-qs-section">' +
+                '<div class="bakery-qs-section-title">Đơn hàng</div>' +
                 data.orders.map(o =>
-                    `<a href="${o.url}" class="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 transition-colors">` +
-                    `<div class="min-w-0"><div class="font-semibold text-slate-800 truncate">${escapeHtml(o.code)} · ${escapeHtml(o.title)}</div>` +
-                    `<div class="text-[11px] text-slate-500">${escapeHtml(o.subtitle)}</div></div>` +
-                    `<span class="text-[10px] font-semibold text-primary shrink-0">Xem</span></a>`
-                ).join('')
+                    `<a href="${o.url}" class="bakery-qs-item">` +
+                    `<div class="bakery-qs-body"><div class="bakery-qs-title">${escapeHtml(o.code)} · ${escapeHtml(o.title)}</div>` +
+                    `<div class="bakery-qs-sub">${escapeHtml(o.subtitle)}</div></div>` +
+                    `<span class="bakery-qs-tag">Xem</span></a>`
+                ).join('') +
+                '</div>'
             );
         }
 
         if (data.products && data.products.length > 0) {
             sections.push(
-                '<div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-1 pt-1.5">Sản phẩm</div>' +
+                '<div class="bakery-qs-section">' +
+                '<div class="bakery-qs-section-title">Sản phẩm</div>' +
                 data.products.map(p =>
-                    `<a href="${p.url}" class="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 transition-colors">` +
-                    `<div class="min-w-0"><div class="font-semibold text-slate-800 truncate">${escapeHtml(p.title)}</div>` +
-                    `<div class="text-[11px] text-slate-500">${escapeHtml(p.subtitle)}</div></div>` +
-                    `<span class="text-[10px] font-semibold text-primary shrink-0">Menu</span></a>`
-                ).join('')
+                    `<a href="${p.url}" class="bakery-qs-item">` +
+                    `<div class="bakery-qs-body"><div class="bakery-qs-title">${escapeHtml(p.title)}</div>` +
+                    `<div class="bakery-qs-sub">${escapeHtml(p.subtitle)}</div></div>` +
+                    `<span class="bakery-qs-tag">Menu</span></a>`
+                ).join('') +
+                '</div>'
             );
         }
 
         if (data.customers && data.customers.length > 0) {
             sections.push(
-                '<div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-1 pt-1.5">Khách hàng</div>' +
+                '<div class="bakery-qs-section">' +
+                '<div class="bakery-qs-section-title">Khách hàng</div>' +
                 data.customers.map(c =>
-                    `<a href="${c.url}" class="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 transition-colors">` +
-                    `<div class="min-w-0"><div class="font-semibold text-slate-800 truncate">${escapeHtml(c.title)} (${escapeHtml(c.code)})</div>` +
-                    `<div class="text-[11px] text-slate-500">${escapeHtml(c.subtitle)}</div></div>` +
-                    `<span class="text-[10px] font-semibold text-primary shrink-0">Hồ sơ</span></a>`
-                ).join('')
+                    `<a href="${c.url}" class="bakery-qs-item">` +
+                    `<div class="bakery-qs-body"><div class="bakery-qs-title">${escapeHtml(c.title)} (${escapeHtml(c.code)})</div>` +
+                    `<div class="bakery-qs-sub">${escapeHtml(c.subtitle)}</div></div>` +
+                    `<span class="bakery-qs-tag">Hồ sơ</span></a>`
+                ).join('') +
+                '</div>'
             );
         }
 
         if (sections.length === 0) {
-            container.innerHTML = `<div class="px-4 py-4 text-center text-xs text-slate-500">Không tìm thấy kết quả cho "<strong>${escapeHtml(query)}</strong>".</div>`;
+            container.innerHTML = `<div class="bakery-qs-empty">Không tìm thấy kết quả cho "<strong>${escapeHtml(query)}</strong>".</div>`;
         } else {
             container.innerHTML = sections.join('');
         }

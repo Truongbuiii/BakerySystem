@@ -8632,3 +8632,161 @@ html.dark .bakery-breadcrumb-link:hover {
 html.dark .bakery-breadcrumb-current {
     color: #e2e8f0 !important;
 }
+
+/* =====================================================
+   GLOBAL QUICK SEARCH (TOPBAR HEADER)
+   ===================================================== */
+.bakery-global-search-wrap {
+    position: relative;
+    width: 320px;
+    max-width: 100%;
+}
+
+.bakery-global-search-icon {
+    position: absolute;
+    left: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 1.05rem;
+    color: #94a3b8;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.bakery-global-search-input {
+    width: 100%;
+    padding: 0.52rem 0.9rem 0.52rem 2.4rem !important;
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    font-size: 0.85rem !important;
+    color: #0f172a !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bakery-global-search-input:focus {
+    outline: none;
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.bakery-global-search-results {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 390px;
+    max-width: calc(100vw - 2rem);
+    max-height: 400px;
+    overflow-y: auto;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 14px 36px -4px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+    padding: 0.45rem;
+    z-index: 60;
+}
+
+.bakery-global-search-results.hidden {
+    display: none !important;
+}
+
+.bakery-qs-section + .bakery-qs-section {
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #f1f5f9;
+}
+
+.bakery-qs-section-title {
+    padding: 0.25rem 0.65rem 0.35rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+}
+
+.bakery-qs-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 9px;
+    text-decoration: none !important;
+    color: #0f172a !important;
+    transition: background 0.15s ease;
+}
+
+.bakery-qs-item:hover {
+    background: #f1f5f9;
+}
+
+.bakery-qs-body {
+    min-width: 0;
+    flex: 1;
+}
+
+.bakery-qs-title {
+    font-size: 0.825rem;
+    font-weight: 600;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.35;
+}
+
+.bakery-qs-sub {
+    font-size: 0.74rem;
+    color: #64748b;
+    margin-top: 0.1rem;
+}
+
+.bakery-qs-tag {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #2563eb;
+    background: #eff6ff;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+}
+
+.bakery-qs-empty {
+    padding: 1rem;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+html.dark .bakery-global-search-input {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+}
+
+html.dark .bakery-global-search-results {
+    background: #1e293b;
+    border-color: #334155;
+}
+
+html.dark .bakery-qs-section + .bakery-qs-section {
+    border-top-color: #334155;
+}
+
+html.dark .bakery-qs-item:hover {
+    background: rgba(51, 65, 85, 0.55);
+}
+
+html.dark .bakery-qs-title {
+    color: #f8fafc;
+}
+
+html.dark .bakery-qs-sub {
+    color: #94a3b8;
+}
+
+html.dark .bakery-qs-tag {
+    background: rgba(37, 99, 235, 0.2);
+    color: #93c5fd;
+}

@@ -1225,42 +1225,70 @@
         ShowToast("Đã làm mới dữ liệu từ Database!", true);
     }
 
+    private readonly SemaphoreSlim filterLock = new(1, 1);
+    private CancellationTokenSource? searchDebounceCts;
+
     private async Task ApplyFiltersAsync()
     {
-        bool? isActiveParam = null;
-        if (!string.IsNullOrEmpty(selectedActiveFilter))
+        await filterLock.WaitAsync();
+        try
         {
-            isActiveParam = bool.Parse(selectedActiveFilter);
-        }
+            bool? isActiveParam = null;
+            if (!string.IsNullOrEmpty(selectedActiveFilter))
+            {
+                isActiveParam = bool.Parse(selectedActiveFilter);
+            }
 
-        var rawProducts = await ProductService.GetProductsAsync(
-            search: searchKeyword,
-            categoryId: selectedCategoryId > 0 ? selectedCategoryId : null,
-            isActive: isActiveParam,
-            stockStatus: selectedStockStatus
-        );
+            var rawProducts = await ProductService.GetProductsAsync(
+                search: searchKeyword,
+                categoryId: selectedCategoryId > 0 ? selectedCategoryId : null,
+                isActive: isActiveParam,
+                stockStatus: selectedStockStatus
+            );
 
-        // Áp dụng bộ lọc nâng cao theo khoảng giá và tồn kho
-        if (minPrice.HasValue)
-        {
-            rawProducts = rawProducts.Where(p => p.Price >= minPrice.Value).ToList();
-        }
-        if (maxPrice.HasValue && maxPrice.Value > 0)
-        {
-            rawProducts = rawProducts.Where(p => p.Price <= maxPrice.Value).ToList();
-        }
-        if (minStock.HasValue)
-        {
-            rawProducts = rawProducts.Where(p => p.Quantity >= minStock.Value).ToList();
-        }
+            // Áp dụng bộ lọc nâng cao theo khoảng giá và tồn kho
+            if (minPrice.HasValue)
+            {
+                rawProducts = rawProducts.Where(p => p.Price >= minPrice.Value).ToList();
+            }
+            if (maxPrice.HasValue && maxPrice.Value > 0)
+            {
+                rawProducts = rawProducts.Where(p => p.Price <= maxPrice.Value).ToList();
+            }
+            if (minStock.HasValue)
+            {
+                rawProducts = rawProducts.Where(p => p.Quantity >= minStock.Value).ToList();
+            }
 
-        allProducts = rawProducts;
-        SortProducts();
+            allProducts = rawProducts;
+            currentPage = 1;
+            SortProducts();
+        }
+        finally
+        {
+            filterLock.Release();
+        }
     }
 
     private async Task HandleSearchKeyUp(KeyboardEventArgs e)
     {
-        await ApplyFiltersAsync();
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        searchDebounceCts = cts;
+
+        try
+        {
+            await Task.Delay(220, cts.Token);
+            if (!cts.Token.IsCancellationRequested)
+            {
+                await ApplyFiltersAsync();
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            // Người dùng vẫn đang gõ tiếp -> bỏ qua lần tìm trước
+        }
     }
 
     private void SortProducts()
