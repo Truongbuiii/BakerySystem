@@ -118,7 +118,7 @@ public class ProductService : IProductService
                 SoldCount = p.OrderDetails.Sum(od => od.Quantity)
             })
             .ToListAsync(cancellationToken);
-
+// Tải danh sách & 4 thẻ KPI
     public async Task<ProductStatsDto> GetProductStatsAsync(CancellationToken cancellationToken = default)
     {
         var total = await _context.Products.CountAsync(cancellationToken);
