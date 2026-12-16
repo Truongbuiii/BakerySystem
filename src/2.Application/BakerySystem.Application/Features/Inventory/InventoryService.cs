@@ -726,8 +726,14 @@ public sealed class PromotionService(IBakeryDbContext db)
             .FirstOrDefaultAsync(v => v.VoucherID == rule.VoucherID, ct)
             ?? throw new InvalidOperationException("Không tìm thấy voucher cần cập nhật.");
 
-        var hasUsed = await db.Orders.AnyAsync(o => o.VoucherID == current.VoucherID, ct);
+        var usedOrderCount = await db.Orders.CountAsync(
+            o => o.VoucherID == current.VoucherID && o.Status != OrderStatus.Cancelled, ct);
+        var effectiveUsedCount = Math.Max(current.UsedCount, usedOrderCount);
+        var hasUsed = effectiveUsedCount > 0 || await db.Orders.AnyAsync(o => o.VoucherID == current.VoucherID, ct);
         var validated = NormalizeAndValidateVoucherRules([rule], current.Promotion?.PromotionName ?? current.VoucherName)[0];
+
+        if (validated.UsageLimit is > 0 && validated.UsageLimit.Value < effectiveUsedCount)
+            throw new InvalidOperationException($"Giới hạn lượt sử dụng ({validated.UsageLimit.Value}) không được nhỏ hơn số lượt đã dùng ({effectiveUsedCount} lượt).");
 
         if (await db.PromotionVouchers.AnyAsync(v => v.VoucherID != current.VoucherID && v.VoucherCode == validated.VoucherCode, ct))
             throw new InvalidOperationException($"Mã voucher '{validated.VoucherCode}' đã tồn tại.");
@@ -980,7 +986,29 @@ public sealed class PromotionService(IBakeryDbContext db)
         else
         {
             if (current.PromotionInvoice is not null)
+            {
+                if (usageLimit is > 0 && usageLimit.Value < current.PromotionInvoice.UsedCount)
+                    throw new InvalidOperationException($"Giới hạn lượt sử dụng ({usageLimit.Value}) không được nhỏ hơn số lượt đã dùng ({current.PromotionInvoice.UsedCount} lượt).");
                 current.PromotionInvoice.UsageLimit = usageLimit;
+            }
+
+            if (voucherRules is { Count: > 0 } && current.Vouchers.Count > 0)
+            {
+                foreach (var vr in voucherRules)
+                {
+                    var existingVoucher = current.Vouchers.FirstOrDefault(v =>
+                        (vr.VoucherID > 0 && v.VoucherID == vr.VoucherID)
+                        || string.Equals(v.VoucherCode, vr.VoucherCode, StringComparison.OrdinalIgnoreCase));
+                    if (existingVoucher is null) continue;
+
+                    if (vr.UsageLimit is > 0 && vr.UsageLimit.Value < existingVoucher.UsedCount)
+                        throw new InvalidOperationException($"Voucher {existingVoucher.VoucherCode}: giới hạn lượt sử dụng ({vr.UsageLimit.Value}) không được nhỏ hơn số lượt đã dùng ({existingVoucher.UsedCount} lượt).");
+
+                    if (!string.IsNullOrWhiteSpace(vr.VoucherName))
+                        existingVoucher.VoucherName = vr.VoucherName.Trim();
+                    existingVoucher.UsageLimit = vr.UsageLimit is > 0 ? vr.UsageLimit : null;
+                }
+            }
 
             if (originalCode != campaign.PromotionCode)
                 throw new InvalidOperationException("Không thể đổi mã hoặc điều kiện của chương trình đã có đơn hàng sử dụng.");

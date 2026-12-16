@@ -1213,9 +1213,13 @@
                     </label>
                     <label class="block">
                         <span class="bakery-label">Giới hạn lượt sử dụng</span>
-                        <input class="bakery-input w-full" type="number" min="1" step="1"
+                        <input class="bakery-input w-full" type="number" min="@Math.Max(1, editingVoucherUsedCount)" step="1"
                                placeholder="Để trống = không giới hạn"
                                @bind="voucherUsageLimit" />
+                        @if (editingVoucherUsedCount > 0)
+                        {
+                            <small class="text-[10px] text-amber-600">Đã dùng @editingVoucherUsedCount lượt (chỉ được đặt ≥ @editingVoucherUsedCount hoặc để trống).</small>
+                        }
                     </label>
                 </div>
             </div>
@@ -1268,6 +1272,7 @@
     private bool voucherModalOpen;
     private int? editingVoucherId;
     private bool editingVoucherHasUsed;
+    private int editingVoucherUsedCount;
     private string voucherCodeInput = string.Empty;
     private string voucherNameInput = string.Empty;
     private string voucherTypeInput = "Invoice";
@@ -2008,6 +2013,7 @@
         selectedPromotion = parent;
         editingVoucherId = null;
         editingVoucherHasUsed = false;
+        editingVoucherUsedCount = 0;
         voucherCodeInput = string.Empty;
         voucherNameInput = string.Empty;
         voucherTypeInput = "Invoice";
@@ -2026,6 +2032,7 @@
     {
         editingVoucherId = voucher.VoucherID;
         editingVoucherHasUsed = usedVoucherIds.Contains(voucher.VoucherID);
+        editingVoucherUsedCount = voucher.UsedCount;
         voucherCodeInput = voucher.VoucherCode;
         voucherNameInput = voucher.VoucherName;
         voucherTypeInput = string.Equals(voucher.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase)
@@ -2066,6 +2073,12 @@
         voucherModalError = null;
         try
         {
+            if (editingVoucherId.HasValue && voucherUsageLimit is > 0 && voucherUsageLimit.Value < editingVoucherUsedCount)
+            {
+                voucherModalError = $"Giới hạn lượt sử dụng ({voucherUsageLimit.Value}) không được nhỏ hơn số lượt đã dùng ({editingVoucherUsedCount} lượt).";
+                return;
+            }
+
             var isFixed = voucherDiscountType == "amount";
             var rule = new PromotionVoucherRule(
                 editingVoucherId ?? 0,
