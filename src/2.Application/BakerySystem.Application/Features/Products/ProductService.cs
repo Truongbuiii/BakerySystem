@@ -12,8 +12,8 @@ public interface IProductService
     Task<List<CategoryDto>> GetCategoriesAsync(bool? isActive = null, CancellationToken cancellationToken = default);
     Task<ProductDto?> GetProductByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<ProductDto> CreateProductAsync(CreateProductDto dto, CancellationToken cancellationToken = default);
-    Task<bool> UpdateProductAsync(UpdateProductDto dto, CancellationToken cancellationToken = default);
-    Task<bool> ToggleProductStatusAsync(int id, CancellationToken cancellationToken = default);
+    Task<bool> UpdateProductAsync(UpdateProductDto dto, bool reactivateCategory = false, CancellationToken cancellationToken = default);
+    Task<bool> ToggleProductStatusAsync(int id, bool reactivateCategory = false, CancellationToken cancellationToken = default);
     Task<(bool Success, string Message)> DeleteOrArchiveProductAsync(int id, CancellationToken cancellationToken = default);
     Task<CategoryDto> CreateCategoryAsync(string categoryName, CancellationToken cancellationToken = default);
     Task<(bool Success, string Message)> UpdateCategoryAsync(int categoryId, string categoryName, CancellationToken cancellationToken = default);
@@ -85,6 +85,7 @@ public class ProductService : IProductService
                 ProductID = p.ProductID,
                 CategoryID = p.CategoryID,
                 CategoryName = p.Category != null ? p.Category.CategoryName : "Chưa phân loại",
+                CategoryIsActive = p.Category == null || p.Category.IsActive,
                 ProductName = p.ProductName,
                 Description = p.Description,
                 Price = p.Price,
@@ -109,6 +110,7 @@ public class ProductService : IProductService
                 ProductID = p.ProductID,
                 CategoryID = p.CategoryID,
                 CategoryName = p.Category != null ? p.Category.CategoryName : "Chưa phân loại",
+                CategoryIsActive = p.Category == null || p.Category.IsActive,
                 ProductName = p.ProductName,
                 Description = p.Description,
                 Price = p.Price,
@@ -174,6 +176,7 @@ public class ProductService : IProductService
             ProductID = p.ProductID,
             CategoryID = p.CategoryID,
             CategoryName = p.Category?.CategoryName ?? "Chưa phân loại",
+            CategoryIsActive = p.Category == null || p.Category.IsActive,
             ProductName = p.ProductName,
             Description = p.Description,
             Price = p.Price,
@@ -191,6 +194,10 @@ public class ProductService : IProductService
         if (dto.Price <= 0)
             throw new InvalidOperationException("Giá bán sản phẩm phải lớn hơn 0.");
 
+        var category = await _context.Categories.FindAsync(new object[] { dto.CategoryID }, cancellationToken);
+        if (dto.IsActive && category is not null && !category.IsActive)
+            throw new InvalidOperationException($"Loại sản phẩm '{category.CategoryName}' hiện đang bị khóa/ẩn. Vui lòng mở lại loại sản phẩm trước khi mở bán món mới.");
+
         var product = new Product
         {
             ProductName = dto.ProductName.Trim(),
@@ -205,14 +212,12 @@ public class ProductService : IProductService
         _context.Products.Add(product);
         await _context.SaveChangesAsync(cancellationToken);
 
-        // Load category name
-        var category = await _context.Categories.FindAsync(new object[] { product.CategoryID }, cancellationToken);
-
         return new ProductDto
         {
             ProductID = product.ProductID,
             CategoryID = product.CategoryID,
             CategoryName = category?.CategoryName ?? "Chưa phân loại",
+            CategoryIsActive = category == null || category.IsActive,
             ProductName = product.ProductName,
             Description = product.Description,
             Price = product.Price,
@@ -223,7 +228,7 @@ public class ProductService : IProductService
         };
     }
 // chức năng Chỉnh sửa sản phẩm
-    public async Task<bool> UpdateProductAsync(UpdateProductDto dto, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateProductAsync(UpdateProductDto dto, bool reactivateCategory = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(dto.ProductName))
             throw new InvalidOperationException("Tên sản phẩm không được để trống.");
@@ -232,6 +237,14 @@ public class ProductService : IProductService
 
         var product = await _context.Products.FindAsync(new object[] { dto.ProductID }, cancellationToken);
         if (product == null) return false;
+
+        var category = await _context.Categories.FindAsync(new object[] { dto.CategoryID }, cancellationToken);
+        if (dto.IsActive && category is not null && !category.IsActive)
+        {
+            if (!reactivateCategory)
+                throw new InvalidOperationException($"Loại sản phẩm '{category.CategoryName}' hiện đang bị khóa/ẩn. Không thể mở bán sản phẩm khi loại sản phẩm đang khóa.");
+            category.IsActive = true;
+        }
 
         product.ProductName = dto.ProductName.Trim();
         product.CategoryID = dto.CategoryID;
@@ -247,12 +260,29 @@ public class ProductService : IProductService
         return true;
     }
 // Chức năng Bật / Tắt trạng thái bán nhanh
-    public async Task<bool> ToggleProductStatusAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<bool> ToggleProductStatusAsync(int id, bool reactivateCategory = false, CancellationToken cancellationToken = default)
     {
-        var product = await _context.Products.FindAsync(new object[] { id }, cancellationToken);
+        var product = await _context.Products
+            .Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.ProductID == id, cancellationToken);
         if (product == null) return false;
 
-        product.IsActive = !product.IsActive;
+        var targetActive = !product.IsActive;
+        // Trường hợp sản phẩm đang IsActive = true nhưng loại bị khóa và người dùng xác nhận mở lại loại
+        if (reactivateCategory && product.Category is not null && !product.Category.IsActive)
+        {
+            product.Category.IsActive = true;
+            product.IsActive = true;
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        if (targetActive && product.Category is not null && !product.Category.IsActive)
+        {
+            throw new InvalidOperationException($"Loại sản phẩm '{product.Category.CategoryName}' hiện đang bị khóa/ẩn. Bạn cần mở lại loại sản phẩm trước khi mở bán món '{product.ProductName}'.");
+        }
+
+        product.IsActive = targetActive;
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }

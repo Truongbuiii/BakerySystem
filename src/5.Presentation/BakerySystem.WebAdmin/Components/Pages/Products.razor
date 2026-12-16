@@ -338,19 +338,22 @@
 
                                 <!-- Active toggle switch -->
                                 <td class="text-center">
+                                    @{
+                                        var effectivelyActive = item.IsActive && item.CategoryIsActive;
+                                    }
                                     <AuthorizeView Roles="Admin">
                                         <Authorized Context="authCtx">
                                             <button type="button" 
-                                                    class="bakery-toggle-pill @(item.IsActive ? "active" : "inactive")"
-                                                    title="Bấm để bật/tắt trạng thái kinh doanh"
+                                                    class="bakery-toggle-pill @(effectivelyActive ? "active" : "inactive")"
+                                                    title="@(!item.CategoryIsActive ? $"Loại '{item.CategoryName}' đang bị khóa. Bấm để mở khóa loại sản phẩm và mở bán." : "Bấm để bật/tắt trạng thái kinh doanh")"
                                                     @onclick:stopPropagation="true" @onclick="() => ToggleStatusAsync(item)">
                                                 <span class="bakery-toggle-dot"></span>
-                                                <span>@(item.IsActive ? "Đang bán" : "Tạm ngưng")</span>
+                                                <span>@(!item.CategoryIsActive ? "Loại đã khóa" : (item.IsActive ? "Đang bán" : "Tạm ngưng"))</span>
                                             </button>
                                         </Authorized>
                                         <NotAuthorized Context="authCtx">
-                                            <span class="bakery-badge @(item.IsActive ? "bakery-badge-success" : "bakery-badge-secondary") text-xs">
-                                                @(item.IsActive ? "Đang bán" : "Tạm ngưng")
+                                            <span class="bakery-badge @(effectivelyActive ? "bakery-badge-success" : "bakery-badge-secondary") text-xs">
+                                                @(!item.CategoryIsActive ? "Loại đã khóa" : (item.IsActive ? "Đang bán" : "Tạm ngưng"))
                                             </span>
                                         </NotAuthorized>
                                     </AuthorizeView>
@@ -405,8 +408,8 @@
                     <div>
                         <div class="flex items-center gap-2 mb-1">
                             <span class="bakery-code-badge">#SP-@selectedProduct.ProductID.ToString("D3")</span>
-                            <span class="bakery-badge @(selectedProduct.IsActive ? "bakery-badge-success" : "bakery-badge-secondary") text-xs">
-                                @(selectedProduct.IsActive ? "Đang bán" : "Tạm ngưng")
+                            <span class="bakery-badge @(selectedProduct.IsActive && selectedProduct.CategoryIsActive ? "bakery-badge-success" : "bakery-badge-secondary") text-xs">
+                                @(!selectedProduct.CategoryIsActive ? "Loại đã khóa" : (selectedProduct.IsActive ? "Đang bán" : "Tạm ngưng"))
                             </span>
                         </div>
                         <h4 class="text-base font-bold text-dark dark:text-white mb-0">@selectedProduct.ProductName</h4>
@@ -877,6 +880,59 @@
 }
 
 <!-- ========================================================
+     MODAL 4.5: XÁC NHẬN MỞ KHÓA LOẠI SẢN PHẨM KHI MỞ BÁN MÓN
+     ======================================================== -->
+@if (isReactivateCategoryModalOpen && reactivateCategoryProduct != null)
+{
+    <div class="bakery-modal-backdrop" @onclick="CloseReactivateCategoryModal">
+        <div class="bakery-modal-card max-w-md" @onclick:stopPropagation="true">
+            <div class="bakery-modal-header">
+                <div class="flex items-center gap-2.5">
+                    <div class="bakery-modal-icon-badge warning">
+                        <iconify-icon icon="solar:lock-keyhole-bold"></iconify-icon>
+                    </div>
+                    <div>
+                        <h4 class="text-base font-bold text-dark dark:text-white mb-0">Loại Sản Phẩm Đang Bị Khóa</h4>
+                        <p class="text-xs text-slate-500 mb-0">Ràng buộc trạng thái danh mục &amp; sản phẩm</p>
+                    </div>
+                </div>
+                <button type="button" class="text-slate-400 hover:text-slate-600 text-lg" @onclick="CloseReactivateCategoryModal">
+                    <iconify-icon icon="solar:close-circle-linear"></iconify-icon>
+                </button>
+            </div>
+
+            <div class="bakery-modal-body space-y-3">
+                <p class="text-sm text-slate-700 dark:text-slate-300 mb-0">
+                    Sản phẩm <strong class="text-dark dark:text-white">"@reactivateCategoryProduct.ProductName"</strong> thuộc loại sản phẩm
+                    <strong class="text-amber-700 dark:text-amber-400">"@reactivateCategoryProduct.CategoryName"</strong> hiện đang bị khóa / ngừng hoạt động.
+                </p>
+                <div class="bakery-info-box bakery-info-box-warning text-xs">
+                    <div class="flex items-start gap-2">
+                        <iconify-icon icon="solar:info-circle-bold" class="text-base shrink-0 mt-0.5"></iconify-icon>
+                        <div>
+                            Theo quy định, không thể mở bán sản phẩm khi loại sản phẩm của nó vẫn đang bị khóa (món sẽ không hiển thị trên POS và WebShop).
+                            Bạn có muốn <strong>mở lại loại sản phẩm "@reactivateCategoryProduct.CategoryName"</strong> đồng thời mở bán món này không?
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bakery-modal-footer">
+                <button type="button" class="bakery-btn bakery-btn-outline" @onclick="CloseReactivateCategoryModal" disabled="@isSubmitting">Hủy bỏ</button>
+                <button type="button" class="bakery-btn bakery-btn-primary" @onclick="ConfirmReactivateCategoryAndProductAsync" disabled="@isSubmitting">
+                    @if (isSubmitting)
+                    {
+                        <span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    }
+                    <iconify-icon icon="solar:lock-keyhole-unlocked-bold"></iconify-icon>
+                    <span>Mở loại sản phẩm &amp; Mở bán</span>
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- ========================================================
      MODAL NHẬP DỮ LIỆU TỪ EXCEL / CSV
      ======================================================== -->
 @if (isImportModalOpen)
@@ -1115,6 +1171,9 @@
 
     private bool isLoading = true;
     private bool isSubmitting = false;
+    private bool isReactivateCategoryModalOpen = false;
+    private bool reactivateFromEditModal = false;
+    private ProductDto? reactivateCategoryProduct;
 
     // Data lists
     private const int PageSize = 10;
@@ -1330,6 +1389,15 @@
     // Toggle Product Active Status
     private async Task ToggleStatusAsync(ProductDto item)
     {
+        // Ràng buộc nghiệp vụ: Không cho mở bán nếu Loại sản phẩm đang bị khóa -> hỏi xác nhận mở lại Loại sản phẩm
+        if (!item.CategoryIsActive)
+        {
+            reactivateCategoryProduct = item;
+            reactivateFromEditModal = false;
+            isReactivateCategoryModalOpen = true;
+            return;
+        }
+
         try
         {
             var success = await ProductService.ToggleProductStatusAsync(item.ProductID);
@@ -1346,6 +1414,54 @@
         }
     }
 
+    private void CloseReactivateCategoryModal()
+    {
+        if (isSubmitting) return;
+        isReactivateCategoryModalOpen = false;
+        reactivateFromEditModal = false;
+        reactivateCategoryProduct = null;
+    }
+
+    private async Task ConfirmReactivateCategoryAndProductAsync()
+    {
+        if (reactivateCategoryProduct == null || isSubmitting) return;
+
+        isSubmitting = true;
+        try
+        {
+            var productName = reactivateCategoryProduct.ProductName;
+            var categoryName = reactivateCategoryProduct.CategoryName;
+
+            if (reactivateFromEditModal && editProduct != null)
+            {
+                if (editSelectedBytes != null && !string.IsNullOrEmpty(editSelectedFileName))
+                {
+                    editProduct.ImageURL = await SaveImageToDiskAsync(editSelectedBytes, editSelectedFileName);
+                }
+
+                await ProductService.UpdateProductAsync(editProduct, reactivateCategory: true);
+                CloseModals();
+                await LoadDataAsync();
+                ShowToast($"Đã mở lại loại '{categoryName}' và cập nhật mở bán món '{productName}'!", true);
+            }
+            else
+            {
+                await ProductService.ToggleProductStatusAsync(reactivateCategoryProduct.ProductID, reactivateCategory: true);
+                CloseReactivateCategoryModal();
+                await LoadDataAsync();
+                ShowToast($"Đã mở lại loại '{categoryName}' và mở bán món '{productName}'!", true);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowToast("Không thể mở khóa loại sản phẩm: " + ex.Message, false);
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
     // Create Product Modal Handlers
     private void OpenCreateProductModal()
     {
@@ -1355,7 +1471,7 @@
         createSelectedFileName = null;
         newProduct = new CreateProductDto
         {
-            CategoryID = categories.FirstOrDefault()?.CategoryID ?? 1,
+            CategoryID = categories.FirstOrDefault(c => c.IsActive)?.CategoryID ?? categories.FirstOrDefault()?.CategoryID ?? 1,
             InitialQuantity = 0,
             ImageURL = "/assets/images/products/default-bakery.svg",
             IsActive = true
@@ -1450,6 +1566,23 @@
         if (editProduct.Price <= 0)
         {
             modalError = "Giá bán niêm yết phải lớn hơn 0 VNĐ.";
+            return;
+        }
+
+        var selectedCategory = categories.FirstOrDefault(c => c.CategoryID == editProduct.CategoryID);
+        if (editProduct.IsActive && selectedCategory != null && !selectedCategory.IsActive)
+        {
+            reactivateCategoryProduct = new ProductDto
+            {
+                ProductID = editProduct.ProductID,
+                ProductName = editProduct.ProductName.Trim(),
+                CategoryID = selectedCategory.CategoryID,
+                CategoryName = selectedCategory.CategoryName,
+                CategoryIsActive = false,
+                IsActive = editProduct.IsActive
+            };
+            reactivateFromEditModal = true;
+            isReactivateCategoryModalOpen = true;
             return;
         }
 
@@ -1549,6 +1682,9 @@
         isEditModalOpen = false;
         isCategoryModalOpen = false;
         isDeleteConfirmModalOpen = false;
+        isReactivateCategoryModalOpen = false;
+        reactivateFromEditModal = false;
+        reactivateCategoryProduct = null;
         modalError = null;
         createPreviewUrl = null;
         createSelectedBytes = null;

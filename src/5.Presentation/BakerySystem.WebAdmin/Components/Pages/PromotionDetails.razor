@@ -131,7 +131,7 @@ else
     <div class="promotion-detail-grid">
         
         <!-- CỘT TRÁI (400px): THẺ VOUCHER TRỰC QUAN & ĐIỀU KIỆN ÁP DỤNG -->
-        <div>
+        <div style="min-width: 0;">
             <!-- Digital Coupon Voucher Graphic -->
             <div class="promotion-voucher-ticket @(isExpired ? "is-expired" : isInactive ? "is-inactive" : "")">
                 <div class="promotion-voucher-top">
@@ -338,7 +338,7 @@ else
         </div>
 
         <!-- CỘT PHẢI (1fr): THỐNG KÊ HIỆU QUẢ & LỊCH SỬ ĐƠN HÀNG DÙNG MÃ -->
-        <div class="space-y-4">
+        <div class="space-y-4" style="min-width: 0;">
             
             <!-- 2 KPI Box Tóm Tắt -->
             <div class="promotion-kpi-row">
@@ -394,12 +394,11 @@ else
                         </div>
                     </div>
 
-                    <div class="overflow-x-auto">
-                        <table class="bakery-table text-xs">
+                    <div style="overflow-x: auto; max-width: 100%;">
+                        <table class="bakery-table text-xs" style="width: 100%;">
                             <thead>
                                 <tr>
-                                    <th>Mã Voucher</th>
-                                    <th>Tên hiển thị</th>
+                                    <th>Mã &amp; Tên voucher</th>
                                     <th>Mức giảm</th>
                                     <th>Điều kiện</th>
                                     <th class="text-center">Lượt dùng</th>
@@ -417,16 +416,16 @@ else
                                             : ("Theo hóa đơn", "background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;");
                                     <tr>
                                         <td>
-                                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+                                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
                                                 <button type="button" class="font-mono font-bold text-primary hover:underline bg-transparent border-0 p-0 cursor-pointer"
                                                         @onclick="() => CopySpecificCode(v.VoucherCode)" title="Sao chép mã @v.VoucherCode">
                                                     @v.VoucherCode
                                                 </button>
-                                                <span style="@vTypeStyle border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; white-space: nowrap;">@vTypeLabel</span>
+                                                <span style="@vTypeStyle border-radius: 999px; padding: 2px 7px; font-size: 10px; font-weight: 700; white-space: nowrap;">@vTypeLabel</span>
                                             </div>
+                                            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">@v.VoucherName</div>
                                         </td>
-                                        <td class="text-slate-700 dark:text-slate-200 font-medium">@v.VoucherName</td>
-                                        <td class="font-bold text-emerald-600 dark:text-emerald-400">
+                                        <td class="font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                                             @if (v.DiscountAmount is > 0)
                                             {
                                                 <span>-@v.DiscountAmount.Value.ToString("N0") đ</span>
@@ -477,17 +476,17 @@ else
                     </a>
                 </div>
 
-                <div class="overflow-x-auto">
-                    <table class="bakery-table text-xs">
+                <div style="overflow-x: auto; max-width: 100%;">
+                    <table class="bakery-table text-xs" style="width: 100%;">
                         <thead>
                             <tr>
-                                <th style="width: 100px;">Mã Đơn</th>
-                                <th style="width: 110px;">Mã Voucher</th>
+                                <th>Mã Đơn</th>
+                                <th>Mã Voucher</th>
                                 <th>Khách Hàng</th>
-                                <th style="width: 130px;">Thời Gian</th>
-                                <th class="text-right" style="width: 115px;">Chưa Giảm</th>
-                                <th class="text-right" style="width: 115px;">Tiền Giảm</th>
-                                <th class="text-right" style="width: 120px;">Khách Trả</th>
+                                <th>Thời Gian</th>
+                                <th class="text-right">Chưa Giảm</th>
+                                <th class="text-right">Tiền Giảm</th>
+                                <th class="text-right">Khách Trả</th>
                             </tr>
                         </thead>
                         <tbody>

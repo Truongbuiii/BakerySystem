@@ -2148,5 +2148,133 @@ public static class BakeryDataSeeder
             }
             await context.SaveChangesAsync();
         }
+
+        // 10.4 Cân bằng dữ liệu đơn hàng Hoàn tất cho Quý 1, Quý 2, Quý 3 năm hiện tại
+        // để biểu đồ Top Sản Phẩm Theo Quý (Q1-Q4) hiển thị đều đẹp, có xu hướng tăng trưởng tự nhiên
+        var balanceYear = DateTime.Today.Year;
+        var balanceYearStart = new DateTime(balanceYear, 1, 1);
+        var balanceNow = DateTime.Now;
+        var hasSeasonalBalance = await context.Orders
+            .AsNoTracking()
+            .AnyAsync(o => o.OrderDate >= balanceYearStart && o.Note != null && o.Note.Contains("Đơn bánh theo mùa Quý"));
+
+        if (!hasSeasonalBalance && DateTime.Today.Month >= 10)
+        {
+            var topProductIds = await context.OrderDetails
+                .AsNoTracking()
+                .Where(d => d.Order.Status == OrderStatus.Completed && d.Order.OrderDate >= balanceYearStart && d.Order.OrderDate <= balanceNow)
+                .GroupBy(d => d.ProductID)
+                .Select(g => new
+                {
+                    ProductID = g.Key,
+                    TotalRevenue = g.Sum(x => x.SubTotal),
+                    Q4Revenue = g.Where(x => x.Order.OrderDate.Month >= 10).Sum(x => x.SubTotal)
+                })
+                .OrderByDescending(x => x.TotalRevenue)
+                .Take(6)
+                .ToListAsync();
+
+            var balanceProducts = await context.Products
+                .AsNoTracking()
+                .Where(p => p.IsActive && topProductIds.Select(x => x.ProductID).Contains(p.ProductID))
+                .ToDictionaryAsync(p => p.ProductID);
+
+            var balanceCustomers = await context.Customers.AsNoTracking().Take(8).ToListAsync();
+            var balanceEmployees = await context.Employees.AsNoTracking().Take(4).ToListAsync();
+
+            if (balanceProducts.Count > 0 && balanceCustomers.Count > 0)
+            {
+                // Tính doanh thu hiện có của từng sản phẩm Top trong Q1..Q3
+                var existingQRev = await context.OrderDetails
+                    .AsNoTracking()
+                    .Where(d => d.Order.Status == OrderStatus.Completed
+                             && d.Order.OrderDate >= balanceYearStart
+                             && d.Order.OrderDate < new DateTime(balanceYear, 10, 1)
+                             && balanceProducts.Keys.Contains(d.ProductID))
+                    .GroupBy(d => new { d.ProductID, Quarter = (d.Order.OrderDate.Month - 1) / 3 + 1 })
+                    .Select(g => new { g.Key.ProductID, g.Key.Quarter, Rev = g.Sum(x => x.SubTotal) })
+                    .ToListAsync();
+
+                var qRevLookup = existingQRev.ToDictionary(x => (x.ProductID, x.Quarter), x => x.Rev);
+                var seasonalOrders = new List<Order>();
+
+                // Hệ số tăng trưởng tự nhiên theo từng quý (Q1 -> Q2 -> Q3) so với Q4
+                decimal[] quarterRatios = [0m, 0.58m, 0.72m, 0.84m];
+
+                for (int rank = 0; rank < topProductIds.Count; rank++)
+                {
+                    var stat = topProductIds[rank];
+                    if (!balanceProducts.TryGetValue(stat.ProductID, out var prod) || prod.Price <= 0)
+                        continue;
+
+                    var baselineQ4 = Math.Max(stat.Q4Revenue, 4_000_000m - rank * 400_000m);
+
+                    for (int q = 1; q <= 3; q++)
+                    {
+                        var currentRev = qRevLookup.GetValueOrDefault((prod.ProductID, q), 0m);
+                        // Thêm độ lệch nhẹ theo từng sản phẩm để 5 cột trong mỗi quý có chiều cao khác nhau tự nhiên
+                        var productVariance = 0.88m + ((rank * 7 + q * 3) % 5) * 0.06m;
+                        var targetRev = baselineQ4 * quarterRatios[q] * productVariance;
+                        var missingRev = targetRev - currentRev;
+                        if (missingRev < prod.Price)
+                            continue;
+
+                        var totalUnitsNeeded = Math.Clamp((int)Math.Round(missingRev / prod.Price), 2, 32);
+                        // Chia thành 2 đơn khác tháng trong cùng quý
+                        var firstOrderUnits = Math.Max(1, totalUnitsNeeded / 2);
+                        var secondOrderUnits = Math.Max(1, totalUnitsNeeded - firstOrderUnits);
+                        int[] splitUnits = [firstOrderUnits, secondOrderUnits];
+
+                        for (int s = 0; s < splitUnits.Length; s++)
+                        {
+                            var qty = splitUnits[s];
+                            var month = (q - 1) * 3 + 1 + ((rank + s) % 3);
+                            var day = Math.Min(25, 6 + ((rank * 4 + s * 9 + q * 2) % 19));
+                            var orderDate = new DateTime(balanceYear, month, day, 9 + ((rank + s * 3) % 9), 15 + (q * 10) % 40, 0);
+
+                            var isPos = (q + rank + s) % 2 == 0;
+                            var cust = balanceCustomers[(rank * 3 + q + s) % balanceCustomers.Count];
+                            var emp = balanceEmployees.Count > 0 ? balanceEmployees[(q + s) % balanceEmployees.Count] : null;
+                            var pay = isPos ? "Cash" : (s == 0 ? PaymentMethod.BankTransfer : PaymentMethod.VNPAY);
+                            var lineTotal = prod.Price * qty;
+
+                            var ord = new Order
+                            {
+                                CustomerID = cust.CustomerID,
+                                EmployeeID = emp?.EmployeeID,
+                                OrderDate = orderDate,
+                                TotalAmount = lineTotal,
+                                DiscountAmount = 0m,
+                                FinalAmount = lineTotal,
+                                ReceiverName = cust.FullName,
+                                ReceiverPhone = cust.Phone,
+                                ShippingAddress = isPos
+                                    ? "Nhận tại quầy BakerySystem"
+                                    : (!string.IsNullOrWhiteSpace(cust.Address) ? cust.Address : "123 Lê Lợi, Quận 1, TP.HCM"),
+                                Note = $"Đơn bánh theo mùa Quý {q} ({prod.ProductName})",
+                                PaymentMethod = pay,
+                                PaymentStatus = PaymentStatus.Paid,
+                                Status = OrderStatus.Completed
+                            };
+                            ord.OrderDetails.Add(new OrderDetail
+                            {
+                                ProductID = prod.ProductID,
+                                Quantity = qty,
+                                UnitPrice = prod.Price,
+                                DiscountAmount = 0m,
+                                SubTotal = lineTotal
+                            });
+                            seasonalOrders.Add(ord);
+                        }
+                    }
+                }
+
+                if (seasonalOrders.Count > 0)
+                {
+                    context.Orders.AddRange(seasonalOrders);
+                    await context.SaveChangesAsync();
+                }
+            }
+        }
     }
 }

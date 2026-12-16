@@ -5,6 +5,7 @@ public class ProductDto
     public int ProductID { get; set; }
     public int CategoryID { get; set; }
     public string CategoryName { get; set; } = string.Empty;
+    public bool CategoryIsActive { get; set; } = true;
     public string ProductName { get; set; } = string.Empty;
     public string? Description { get; set; }
     public decimal Price { get; set; }
