@@ -205,7 +205,7 @@ public class ProductService : IProductService
             Price = dto.Price,
             Quantity = dto.InitialQuantity,
             Description = dto.Description?.Trim(),
-            ImageURL = string.IsNullOrWhiteSpace(dto.ImageURL) ? "/assets/images/products/s1.jpg" : dto.ImageURL.Trim(),
+            ImageURL = string.IsNullOrWhiteSpace(dto.ImageURL) ? "/assets/images/products/default-bakery.svg" : dto.ImageURL.Trim(),
             IsActive = dto.IsActive
         };
 
