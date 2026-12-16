@@ -160,6 +160,32 @@ public class PromotionInvoiceConfiguration : IEntityTypeConfiguration<PromotionI
     }
 }
 
+public class PromotionVoucherConfiguration : IEntityTypeConfiguration<PromotionVoucher>
+{
+    public void Configure(EntityTypeBuilder<PromotionVoucher> builder)
+    {
+        builder.ToTable("PromotionVoucher");
+        builder.HasKey(v => v.VoucherID);
+        builder.Property(v => v.VoucherCode).HasMaxLength(50).IsRequired().IsUnicode(false);
+        builder.HasIndex(v => v.VoucherCode).IsUnique();
+        builder.Property(v => v.VoucherName).HasMaxLength(200).IsRequired();
+        builder.Property(v => v.VoucherType).HasMaxLength(30).IsRequired().IsUnicode(false).HasDefaultValue("Invoice");
+        builder.Property(v => v.MinOrderAmount).HasPrecision(18, 2).HasDefaultValue(0);
+        builder.Property(v => v.DiscountPercent).HasPrecision(5, 2).HasDefaultValue(0);
+        builder.Property(v => v.DiscountAmount).HasPrecision(18, 2);
+        builder.Property(v => v.MaxDiscountAmount).HasPrecision(18, 2);
+        builder.Property(v => v.MinCustomerTotalSpent).HasPrecision(18, 2);
+        builder.Property(v => v.UsageLimit);
+        builder.Property(v => v.UsedCount).HasDefaultValue(0);
+        builder.Property(v => v.Status).HasMaxLength(20).IsRequired().IsUnicode(false).HasDefaultValue("Active");
+
+        builder.HasOne(v => v.Promotion)
+               .WithMany(p => p.Vouchers)
+               .HasForeignKey(v => v.PromotionID)
+               .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class PromotionOrderTierConfiguration : IEntityTypeConfiguration<PromotionOrderTier>
 {
     public void Configure(EntityTypeBuilder<PromotionOrderTier> builder)
@@ -283,6 +309,12 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
                .HasForeignKey(o => o.PromotionID)
                .IsRequired(false)
                .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(o => o.Voucher)
+               .WithMany(v => v.Orders)
+               .HasForeignKey(o => o.VoucherID)
+               .IsRequired(false)
+               .OnDelete(DeleteBehavior.NoAction);
     }
 }
 

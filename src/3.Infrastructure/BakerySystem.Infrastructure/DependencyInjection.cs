@@ -4,6 +4,7 @@ using BakerySystem.Application.Common.Interfaces;
 using BakerySystem.Infrastructure.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -63,7 +64,10 @@ public static class DependencyInjection
         string finalConnection = $"Server={resolvedServer};Database=BakerySystem;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;";
 
         services.AddDbContext<BakeryDbContext>(options =>
-            options.UseSqlServer(finalConnection, b => b.MigrationsAssembly(typeof(BakeryDbContext).Assembly.FullName)));
+            options.UseSqlServer(finalConnection, b => b
+                .MigrationsAssembly(typeof(BakeryDbContext).Assembly.FullName)
+                .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
+                   .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
         services.AddScoped<IBakeryDbContext>(provider => provider.GetRequiredService<BakeryDbContext>());
 

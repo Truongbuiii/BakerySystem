@@ -429,6 +429,19 @@ public sealed class InventoryService(IBakeryDbContext db)
 
 public sealed record PromotionProductRule(int ProductID, decimal DiscountPercent, decimal? MaxDiscountAmount);
 
+public sealed record PromotionVoucherRule(
+    int VoucherID,
+    string VoucherCode,
+    string VoucherName,
+    string VoucherType,
+    decimal MinOrderAmount,
+    decimal DiscountPercent,
+    decimal? DiscountAmount,
+    decimal? MaxDiscountAmount,
+    decimal? MinCustomerTotalSpent,
+    int? UsageLimit,
+    string Status = "Active");
+
 public sealed class PromotionService(IBakeryDbContext db)
 {
     public const int MaxActivePromotions = 2;
@@ -463,6 +476,7 @@ public sealed class PromotionService(IBakeryDbContext db)
     public Task<List<Promotion>> GetAsync(CancellationToken ct = default) => db.Promotions.AsNoTracking()
         .Include(p => p.PromotionInvoice)
         .Include(p => p.PromotionOrderTier)
+        .Include(p => p.Vouchers)
         .Include(p => p.PromotionProducts).ThenInclude(x => x.Product)
         .OrderByDescending(p => p.StartDate).ToListAsync(ct);
 
@@ -470,12 +484,14 @@ public sealed class PromotionService(IBakeryDbContext db)
         .AsNoTracking()
         .Include(p => p.PromotionInvoice)
         .Include(p => p.PromotionOrderTier)
+        .Include(p => p.Vouchers)
         .Include(p => p.PromotionProducts).ThenInclude(x => x.Product)
         .FirstOrDefaultAsync(p => p.PromotionID == promotionId, ct);
 
     public Task<List<Order>> GetOrdersUsingAsync(int promotionId, CancellationToken ct = default) => db.Orders
         .AsNoTracking()
         .Include(o => o.Customer)
+        .Include(o => o.Voucher)
         .Where(o => o.PromotionID == promotionId)
         .OrderByDescending(o => o.OrderDate)
         .ToListAsync(ct);
@@ -493,6 +509,7 @@ public sealed class PromotionService(IBakeryDbContext db)
         bool isCustomerVoucher = false,
         decimal? minCustomerTotalSpent = null,
         string initialStatus = PromotionStatus.Active,
+        IReadOnlyCollection<PromotionVoucherRule>? voucherRules = null,
         CancellationToken ct = default)
     {
         if (initialStatus is not (PromotionStatus.Active or PromotionStatus.Inactive or PromotionStatus.Draft))
@@ -509,15 +526,18 @@ public sealed class PromotionService(IBakeryDbContext db)
             .Select(g => g.Last())
             .ToList();
 
-        var hasValidInvoice = (useInvoiceCondition || isCustomerVoucher) && (
+        var normalizedVouchers = NormalizeAndValidateVoucherRules(voucherRules, campaign.PromotionName);
+        var hasVoucherRules = normalizedVouchers.Count > 0;
+
+        var hasValidInvoice = hasVoucherRules || ((useInvoiceCondition || isCustomerVoucher) && (
             (invoiceDiscountAmount is > 0 && minimum >= 0) ||
             (invoicePercent > 0 && invoicePercent <= 100 && minimum >= 0 && invoiceCap is > 0)
-        );
+        ));
         var hasValidProduct = useProductCondition && normalizedRules.Count > 0 &&
             normalizedRules.All(r => r.DiscountPercent > 0 && r.DiscountPercent <= 100 && r.MaxDiscountAmount is > 0);
 
         if (!hasValidInvoice && !hasValidProduct)
-            throw new InvalidOperationException("Vui lòng cấu hình điều kiện hợp lệ: tỷ lệ giảm (1-100%), số tiền giảm và mức giảm tối đa phải lớn hơn 0.");
+            throw new InvalidOperationException("Vui lòng cấu hình ít nhất 1 Voucher hợp lệ hoặc chọn món bánh áp dụng (tỷ lệ giảm 1-100%, số tiền giảm và mức trần > 0).");
 
         if (isCustomerVoucher && minCustomerTotalSpent is < 0)
             throw new InvalidOperationException("Tổng chi tiêu tích lũy tối thiểu của khách hàng không được âm.");
@@ -531,29 +551,73 @@ public sealed class PromotionService(IBakeryDbContext db)
                 throw new InvalidOperationException("Một số sản phẩm đã chọn không tồn tại hoặc đã ngừng kinh doanh.");
         }
         if (await db.Promotions.AnyAsync(p => p.PromotionCode == campaign.PromotionCode, ct)) throw new InvalidOperationException("Mã chương trình đã tồn tại.");
+        if (hasVoucherRules)
+        {
+            var codes = normalizedVouchers.Select(v => v.VoucherCode).ToArray();
+            var dupCode = await db.PromotionVouchers
+                .Where(v => codes.Contains(v.VoucherCode))
+                .Select(v => v.VoucherCode)
+                .FirstOrDefaultAsync(ct);
+            if (dupCode is not null)
+                throw new InvalidOperationException($"Mã voucher '{dupCode}' đã tồn tại trong hệ thống.");
+        }
+
         await EnsureActivePromotionLimitAsync(null, campaign.StartDate, campaign.EndDate, initialStatus, ct);
-        campaign.PromotionType = isCustomerVoucher
-            ? PromotionType.Customer
-            : (useInvoiceCondition, useProductCondition) switch
-            {
-                (true, true) => "InvoiceProduct",
-                (true, false) => PromotionType.Invoice,
-                _ => PromotionType.Product
-            };
+        campaign.PromotionType = hasVoucherRules
+            ? (normalizedVouchers.All(v => v.VoucherType == PromotionType.Customer) ? PromotionType.Customer : PromotionType.Invoice)
+            : isCustomerVoucher
+                ? PromotionType.Customer
+                : (useInvoiceCondition, useProductCondition) switch
+                {
+                    (true, true) => "InvoiceProduct",
+                    (true, false) => PromotionType.Invoice,
+                    _ => PromotionType.Product
+                };
         campaign.Status = initialStatus;
         db.Promotions.Add(campaign);
-        if (useInvoiceCondition || isCustomerVoucher)
-            campaign.PromotionInvoice = new PromotionInvoice
+
+        if (hasVoucherRules)
+        {
+            foreach (var vr in normalizedVouchers)
             {
-                Promotion = campaign,
-                VoucherCode = campaign.PromotionCode,
-                DiscountPercent = invoiceDiscountAmount is > 0 ? 0 : invoicePercent,
-                DiscountAmount = invoiceDiscountAmount is > 0 ? invoiceDiscountAmount : null,
-                MinOrderAmount = minimum,
-                MaxDiscountAmount = invoiceDiscountAmount is > 0 ? null : invoiceCap,
-                MinCustomerTotalSpent = isCustomerVoucher && minCustomerTotalSpent is > 0 ? minCustomerTotalSpent : null,
-                UsageLimit = usageLimit
-            };
+                campaign.Vouchers.Add(new PromotionVoucher
+                {
+                    Promotion = campaign,
+                    VoucherCode = vr.VoucherCode,
+                    VoucherName = vr.VoucherName,
+                    VoucherType = vr.VoucherType,
+                    MinOrderAmount = vr.MinOrderAmount,
+                    DiscountPercent = vr.DiscountAmount is > 0 ? 0 : vr.DiscountPercent,
+                    DiscountAmount = vr.DiscountAmount is > 0 ? vr.DiscountAmount : null,
+                    MaxDiscountAmount = vr.DiscountAmount is > 0 ? null : vr.MaxDiscountAmount,
+                    MinCustomerTotalSpent = vr.VoucherType == PromotionType.Customer && vr.MinCustomerTotalSpent is > 0 ? vr.MinCustomerTotalSpent : null,
+                    UsageLimit = vr.UsageLimit is > 0 ? vr.UsageLimit : null,
+                    Status = vr.Status == PromotionStatus.Inactive ? PromotionStatus.Inactive : PromotionStatus.Active
+                });
+            }
+        }
+        else if (useInvoiceCondition || isCustomerVoucher)
+        {
+            var singleCode = campaign.PromotionCode;
+            if (!await db.PromotionVouchers.AnyAsync(v => v.VoucherCode == singleCode, ct))
+            {
+                campaign.Vouchers.Add(new PromotionVoucher
+                {
+                    Promotion = campaign,
+                    VoucherCode = singleCode,
+                    VoucherName = string.IsNullOrWhiteSpace(campaign.PromotionName) ? singleCode : campaign.PromotionName.Trim(),
+                    VoucherType = isCustomerVoucher ? PromotionType.Customer : PromotionType.Invoice,
+                    MinOrderAmount = minimum,
+                    DiscountPercent = invoiceDiscountAmount is > 0 ? 0 : invoicePercent,
+                    DiscountAmount = invoiceDiscountAmount is > 0 ? invoiceDiscountAmount : null,
+                    MaxDiscountAmount = invoiceDiscountAmount is > 0 ? null : invoiceCap,
+                    MinCustomerTotalSpent = isCustomerVoucher && minCustomerTotalSpent is > 0 ? minCustomerTotalSpent : null,
+                    UsageLimit = usageLimit is > 0 ? usageLimit : null,
+                    Status = PromotionStatus.Active
+                });
+            }
+        }
+
         if (useProductCondition)
             foreach (var rule in normalizedRules)
                 campaign.PromotionProducts.Add(new PromotionProduct
@@ -563,6 +627,150 @@ public sealed class PromotionService(IBakeryDbContext db)
                     DiscountPercent = rule.DiscountPercent,
                     MaxDiscountAmount = rule.MaxDiscountAmount
                 });
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static List<PromotionVoucherRule> NormalizeAndValidateVoucherRules(
+        IReadOnlyCollection<PromotionVoucherRule>? voucherRules,
+        string fallbackCampaignName)
+    {
+        if (voucherRules is null || voucherRules.Count == 0)
+            return [];
+
+        var result = new List<PromotionVoucherRule>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in voucherRules)
+        {
+            var code = (raw.VoucherCode ?? string.Empty).Trim().ToUpperInvariant();
+            if (code.Length == 0)
+                throw new InvalidOperationException("Mã voucher con không được để trống.");
+            if (!seen.Add(code))
+                throw new InvalidOperationException($"Mã voucher '{code}' bị trùng lặp trong cùng chương trình.");
+
+            var vType = string.Equals(raw.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase)
+                ? PromotionType.Customer
+                : PromotionType.Invoice;
+
+            if (raw.MinOrderAmount < 0)
+                throw new InvalidOperationException($"Voucher '{code}': Giá trị đơn tối thiểu không được âm.");
+            if (raw.DiscountAmount is > 0)
+            {
+                // OK fixed amount
+            }
+            else if (raw.DiscountPercent is > 0 and <= 100 && raw.MaxDiscountAmount is > 0)
+            {
+                // OK percent with cap
+            }
+            else
+            {
+                throw new InvalidOperationException($"Voucher '{code}': Vui lòng nhập tỷ lệ giảm (1-100%) kèm mức trần > 0, hoặc số tiền giảm cố định > 0.");
+            }
+
+            if (vType == PromotionType.Customer && raw.MinCustomerTotalSpent is < 0)
+                throw new InvalidOperationException($"Voucher '{code}': Tổng chi tiêu tích lũy tối thiểu không được âm.");
+
+            var name = string.IsNullOrWhiteSpace(raw.VoucherName)
+                ? (string.IsNullOrWhiteSpace(fallbackCampaignName) ? code : fallbackCampaignName.Trim())
+                : raw.VoucherName.Trim();
+
+            result.Add(raw with { VoucherCode = code, VoucherName = name, VoucherType = vType });
+        }
+
+        return result;
+    }
+
+    public async Task<HashSet<int>> GetUsedVoucherIdsAsync(CancellationToken ct = default) =>
+        (await db.Orders.AsNoTracking()
+            .Where(o => o.VoucherID.HasValue)
+            .Select(o => o.VoucherID!.Value)
+            .Distinct()
+            .ToListAsync(ct))
+        .ToHashSet();
+
+    public async Task<PromotionVoucher> AddVoucherAsync(int promotionId, PromotionVoucherRule rule, CancellationToken ct = default)
+    {
+        var promo = await db.Promotions.FirstOrDefaultAsync(p => p.PromotionID == promotionId, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy chương trình khuyến mãi.");
+
+        var validated = NormalizeAndValidateVoucherRules([rule], promo.PromotionName)[0];
+        if (await db.PromotionVouchers.AnyAsync(v => v.VoucherCode == validated.VoucherCode, ct))
+            throw new InvalidOperationException($"Mã voucher '{validated.VoucherCode}' đã tồn tại trong hệ thống.");
+
+        var entity = new PromotionVoucher
+        {
+            PromotionID = promotionId,
+            VoucherCode = validated.VoucherCode,
+            VoucherName = validated.VoucherName,
+            VoucherType = validated.VoucherType,
+            MinOrderAmount = validated.MinOrderAmount,
+            DiscountPercent = validated.DiscountAmount is > 0 ? 0 : validated.DiscountPercent,
+            DiscountAmount = validated.DiscountAmount is > 0 ? validated.DiscountAmount : null,
+            MaxDiscountAmount = validated.DiscountAmount is > 0 ? null : validated.MaxDiscountAmount,
+            MinCustomerTotalSpent = validated.VoucherType == PromotionType.Customer && validated.MinCustomerTotalSpent is > 0
+                ? validated.MinCustomerTotalSpent
+                : null,
+            UsageLimit = validated.UsageLimit is > 0 ? validated.UsageLimit : null,
+            Status = PromotionStatus.Active
+        };
+
+        db.PromotionVouchers.Add(entity);
+        await db.SaveChangesAsync(ct);
+        return entity;
+    }
+
+    public async Task UpdateVoucherAsync(PromotionVoucherRule rule, CancellationToken ct = default)
+    {
+        var current = await db.PromotionVouchers
+            .Include(v => v.Promotion)
+            .FirstOrDefaultAsync(v => v.VoucherID == rule.VoucherID, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy voucher cần cập nhật.");
+
+        var hasUsed = await db.Orders.AnyAsync(o => o.VoucherID == current.VoucherID, ct);
+        var validated = NormalizeAndValidateVoucherRules([rule], current.Promotion?.PromotionName ?? current.VoucherName)[0];
+
+        if (await db.PromotionVouchers.AnyAsync(v => v.VoucherID != current.VoucherID && v.VoucherCode == validated.VoucherCode, ct))
+            throw new InvalidOperationException($"Mã voucher '{validated.VoucherCode}' đã tồn tại.");
+
+        current.VoucherName = validated.VoucherName;
+        current.UsageLimit = validated.UsageLimit is > 0 ? validated.UsageLimit : null;
+
+        if (!hasUsed)
+        {
+            current.VoucherCode = validated.VoucherCode;
+            current.VoucherType = validated.VoucherType;
+            current.MinOrderAmount = validated.MinOrderAmount;
+            current.DiscountPercent = validated.DiscountAmount is > 0 ? 0 : validated.DiscountPercent;
+            current.DiscountAmount = validated.DiscountAmount is > 0 ? validated.DiscountAmount : null;
+            current.MaxDiscountAmount = validated.DiscountAmount is > 0 ? null : validated.MaxDiscountAmount;
+            current.MinCustomerTotalSpent = validated.VoucherType == PromotionType.Customer && validated.MinCustomerTotalSpent is > 0
+                ? validated.MinCustomerTotalSpent
+                : null;
+        }
+        else if (!string.Equals(current.VoucherCode, validated.VoucherCode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Không thể đổi mã của voucher đã phát sinh đơn hàng.");
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task ToggleVoucherStatusAsync(int voucherId, CancellationToken ct = default)
+    {
+        var voucher = await db.PromotionVouchers.FirstOrDefaultAsync(v => v.VoucherID == voucherId, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy voucher.");
+        voucher.Status = voucher.Status == PromotionStatus.Active ? PromotionStatus.Inactive : PromotionStatus.Active;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task DeleteUnusedVoucherAsync(int voucherId, CancellationToken ct = default)
+    {
+        var voucher = await db.PromotionVouchers.FirstOrDefaultAsync(v => v.VoucherID == voucherId, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy voucher.");
+        if (await db.Orders.AnyAsync(o => o.VoucherID == voucherId, ct))
+            throw new InvalidOperationException("Voucher này đã có đơn hàng sử dụng nên không thể xóa. Hãy tạm dừng để bảo toàn lịch sử.");
+
+        db.PromotionVouchers.Remove(voucher);
         await db.SaveChangesAsync(ct);
     }
 
@@ -634,10 +842,12 @@ public sealed class PromotionService(IBakeryDbContext db)
         decimal? invoiceDiscountAmount = null,
         bool isCustomerVoucher = false,
         decimal? minCustomerTotalSpent = null,
+        IReadOnlyCollection<PromotionVoucherRule>? voucherRules = null,
         CancellationToken ct = default)
     {
         var current = await db.Promotions
             .Include(p => p.PromotionInvoice)
+            .Include(p => p.Vouchers)
             .Include(p => p.PromotionProducts)
             .FirstOrDefaultAsync(p => p.PromotionID == campaign.PromotionID, ct)
             ?? throw new InvalidOperationException("Không tìm thấy chương trình khuyến mãi.");
@@ -665,15 +875,18 @@ public sealed class PromotionService(IBakeryDbContext db)
                 .Select(g => g.Last())
                 .ToList();
 
-            var hasValidInvoice = (useInvoiceCondition || isCustomerVoucher) && (
+            var normalizedVouchers = NormalizeAndValidateVoucherRules(voucherRules, current.PromotionName);
+            var hasVoucherRules = normalizedVouchers.Count > 0;
+
+            var hasValidInvoice = hasVoucherRules || ((useInvoiceCondition || isCustomerVoucher) && (
                 (invoiceDiscountAmount is > 0 && minimum >= 0) ||
                 (invoicePercent > 0 && invoicePercent <= 100 && minimum >= 0 && invoiceCap is > 0)
-            );
+            ));
             var hasValidProduct = useProductCondition && normalizedRules.Count > 0 &&
                 normalizedRules.All(r => r.DiscountPercent > 0 && r.DiscountPercent <= 100 && r.MaxDiscountAmount is > 0);
 
             if (!hasValidInvoice && !hasValidProduct)
-                throw new InvalidOperationException("Vui lòng cấu hình điều kiện hợp lệ: tỷ lệ giảm (1-100%), số tiền giảm và mức giảm tối đa phải lớn hơn 0.");
+                throw new InvalidOperationException("Vui lòng cấu hình ít nhất 1 Voucher hợp lệ hoặc chọn món bánh áp dụng.");
 
             if (isCustomerVoucher && minCustomerTotalSpent is < 0)
                 throw new InvalidOperationException("Tổng chi tiêu tích lũy tối thiểu của khách hàng không được âm.");
@@ -687,31 +900,73 @@ public sealed class PromotionService(IBakeryDbContext db)
                     throw new InvalidOperationException("Một số sản phẩm đã chọn không tồn tại hoặc đã ngừng kinh doanh.");
             }
 
+            if (hasVoucherRules)
+            {
+                var codes = normalizedVouchers.Select(v => v.VoucherCode).ToArray();
+                var dupCode = await db.PromotionVouchers
+                    .Where(v => v.PromotionID != current.PromotionID && codes.Contains(v.VoucherCode))
+                    .Select(v => v.VoucherCode)
+                    .FirstOrDefaultAsync(ct);
+                if (dupCode is not null)
+                    throw new InvalidOperationException($"Mã voucher '{dupCode}' đã tồn tại ở chương trình khác.");
+            }
+
             current.PromotionCode = campaign.PromotionCode;
-            current.PromotionType = isCustomerVoucher
-                ? PromotionType.Customer
-                : (useInvoiceCondition, useProductCondition) switch
-                {
-                    (true, true) => "InvoiceProduct",
-                    (true, false) => PromotionType.Invoice,
-                    _ => PromotionType.Product
-                };
+            current.PromotionType = hasVoucherRules
+                ? (normalizedVouchers.All(v => v.VoucherType == PromotionType.Customer) ? PromotionType.Customer : PromotionType.Invoice)
+                : isCustomerVoucher
+                    ? PromotionType.Customer
+                    : (useInvoiceCondition, useProductCondition) switch
+                    {
+                        (true, true) => "InvoiceProduct",
+                        (true, false) => PromotionType.Invoice,
+                        _ => PromotionType.Product
+                    };
             if (current.PromotionInvoice is not null)
                 db.PromotionInvoices.Remove(current.PromotionInvoice);
+            if (current.Vouchers.Count > 0)
+                db.PromotionVouchers.RemoveRange(current.Vouchers);
             if (current.PromotionProducts.Count > 0)
                 db.PromotionProducts.RemoveRange(current.PromotionProducts);
-            if (useInvoiceCondition || isCustomerVoucher)
-                current.PromotionInvoice = new PromotionInvoice
+
+            if (hasVoucherRules)
+            {
+                foreach (var vr in normalizedVouchers)
+                {
+                    current.Vouchers.Add(new PromotionVoucher
+                    {
+                        Promotion = current,
+                        VoucherCode = vr.VoucherCode,
+                        VoucherName = vr.VoucherName,
+                        VoucherType = vr.VoucherType,
+                        MinOrderAmount = vr.MinOrderAmount,
+                        DiscountPercent = vr.DiscountAmount is > 0 ? 0 : vr.DiscountPercent,
+                        DiscountAmount = vr.DiscountAmount is > 0 ? vr.DiscountAmount : null,
+                        MaxDiscountAmount = vr.DiscountAmount is > 0 ? null : vr.MaxDiscountAmount,
+                        MinCustomerTotalSpent = vr.VoucherType == PromotionType.Customer && vr.MinCustomerTotalSpent is > 0 ? vr.MinCustomerTotalSpent : null,
+                        UsageLimit = vr.UsageLimit is > 0 ? vr.UsageLimit : null,
+                        Status = vr.Status == PromotionStatus.Inactive ? PromotionStatus.Inactive : PromotionStatus.Active
+                    });
+                }
+            }
+            else if (useInvoiceCondition || isCustomerVoucher)
+            {
+                current.Vouchers.Add(new PromotionVoucher
                 {
                     Promotion = current,
                     VoucherCode = campaign.PromotionCode,
+                    VoucherName = current.PromotionName,
+                    VoucherType = isCustomerVoucher ? PromotionType.Customer : PromotionType.Invoice,
+                    MinOrderAmount = minimum,
                     DiscountPercent = invoiceDiscountAmount is > 0 ? 0 : invoicePercent,
                     DiscountAmount = invoiceDiscountAmount is > 0 ? invoiceDiscountAmount : null,
-                    MinOrderAmount = minimum,
                     MaxDiscountAmount = invoiceDiscountAmount is > 0 ? null : invoiceCap,
                     MinCustomerTotalSpent = isCustomerVoucher && minCustomerTotalSpent is > 0 ? minCustomerTotalSpent : null,
-                    UsageLimit = usageLimit
-                };
+                    UsageLimit = usageLimit is > 0 ? usageLimit : null,
+                    Status = PromotionStatus.Active
+                });
+            }
+
             if (useProductCondition)
                 foreach (var rule in normalizedRules)
                     current.PromotionProducts.Add(new PromotionProduct

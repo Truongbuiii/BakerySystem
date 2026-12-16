@@ -382,6 +382,87 @@ else
                 }
             </div>
 
+            <!-- Bảng Danh Sách Voucher Thuộc Chương Trình -->
+            @if (promotion.Vouchers.Count > 0)
+            {
+                <div class="promotion-history-card">
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <iconify-icon icon="solar:ticket-sale-bold" class="text-primary text-lg"></iconify-icon>
+                            <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100 m-0">Danh sách Voucher trong chương trình</h4>
+                            <span class="bakery-badge bakery-badge-primary text-[10px]">@promotion.Vouchers.Count voucher</span>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="bakery-table text-xs">
+                            <thead>
+                                <tr>
+                                    <th>Mã Voucher</th>
+                                    <th>Tên hiển thị</th>
+                                    <th>Mức giảm</th>
+                                    <th>Điều kiện</th>
+                                    <th class="text-center">Lượt dùng</th>
+                                    <th class="text-center">Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var v in promotion.Vouchers.OrderBy(x => x.VoucherID))
+                                {
+                                    var vActive = v.Status == PromotionStatus.Active;
+                                    var (vTypeLabel, vTypeStyle) = v.MinCustomerTotalSpent is > 0
+                                        ? ("Khách VIP", "background: #fef3c7; color: #b45309; border: 1px solid #fde68a;")
+                                        : string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase)
+                                            ? ("Voucher tự do", "background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff;")
+                                            : ("Theo hóa đơn", "background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;");
+                                    <tr>
+                                        <td>
+                                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+                                                <button type="button" class="font-mono font-bold text-primary hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                                        @onclick="() => CopySpecificCode(v.VoucherCode)" title="Sao chép mã @v.VoucherCode">
+                                                    @v.VoucherCode
+                                                </button>
+                                                <span style="@vTypeStyle border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; white-space: nowrap;">@vTypeLabel</span>
+                                            </div>
+                                        </td>
+                                        <td class="text-slate-700 dark:text-slate-200 font-medium">@v.VoucherName</td>
+                                        <td class="font-bold text-emerald-600 dark:text-emerald-400">
+                                            @if (v.DiscountAmount is > 0)
+                                            {
+                                                <span>-@v.DiscountAmount.Value.ToString("N0") đ</span>
+                                                <div class="text-[10px] font-normal text-slate-400">Giảm tiền cố định</div>
+                                            }
+                                            else
+                                            {
+                                                <span>-@v.DiscountPercent.ToString("0.##")%</span>
+                                                <div class="text-[10px] font-normal text-slate-400">
+                                                    @(v.MaxDiscountAmount is > 0 ? $"Giảm % · Tối đa {v.MaxDiscountAmount.Value:N0} đ" : "Giảm theo %")
+                                                </div>
+                                            }
+                                        </td>
+                                        <td class="text-slate-600 dark:text-slate-300">
+                                            @(v.MinOrderAmount > 0 ? $"Đơn từ {v.MinOrderAmount:N0} đ" : "Mọi giá trị đơn")
+                                            @if (v.MinCustomerTotalSpent is > 0)
+                                            {
+                                                <div class="text-[10px] text-amber-600">Chi tiêu ≥ @v.MinCustomerTotalSpent.Value.ToString("N0") đ</div>
+                                            }
+                                        </td>
+                                        <td class="text-center font-semibold">
+                                            @v.UsedCount / @(v.UsageLimit is > 0 ? v.UsageLimit.Value.ToString() : "∞")
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold @(vActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")">
+                                                @(vActive ? "Đang mở" : "Tạm dừng")
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
             <!-- Bảng Lịch Sử Đơn Hàng Áp Dụng Mã -->
             <div class="promotion-history-card">
                 <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
@@ -400,19 +481,20 @@ else
                     <table class="bakery-table text-xs">
                         <thead>
                             <tr>
-                                <th style="width: 110px;">Mã Đơn</th>
+                                <th style="width: 100px;">Mã Đơn</th>
+                                <th style="width: 110px;">Mã Voucher</th>
                                 <th>Khách Hàng</th>
-                                <th style="width: 140px;">Thời Gian</th>
-                                <th class="text-right" style="width: 120px;">Chưa Giảm</th>
-                                <th class="text-right" style="width: 120px;">Tiền Giảm</th>
-                                <th class="text-right" style="width: 130px;">Khách Trả</th>
+                                <th style="width: 130px;">Thời Gian</th>
+                                <th class="text-right" style="width: 115px;">Chưa Giảm</th>
+                                <th class="text-right" style="width: 115px;">Tiền Giảm</th>
+                                <th class="text-right" style="width: 120px;">Khách Trả</th>
                             </tr>
                         </thead>
                         <tbody>
                             @if (ordersUsing.Count == 0)
                             {
                                 <tr>
-                                    <td colspan="6" class="py-12 text-center text-slate-400">
+                                    <td colspan="7" class="py-12 text-center text-slate-400">
                                         <iconify-icon icon="solar:inbox-line-linear" style="font-size: 2rem; color: #cbd5e1;"></iconify-icon>
                                         <div class="mt-2 text-xs">Chưa có đơn hàng nào áp dụng mã khuyến mãi này.</div>
                                     </td>
@@ -427,6 +509,11 @@ else
                                             <a class="font-bold text-primary hover:underline" href="/orders" title="Xem danh sách đơn">
                                                 #HD-@order.OrderID.ToString("D4")
                                             </a>
+                                        </td>
+                                        <td>
+                                            <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                                                @(order.Voucher?.VoucherCode ?? promotion.PromotionCode)
+                                            </span>
                                         </td>
                                         <td>
                                             <div class="font-semibold text-slate-800 dark:text-slate-200">
@@ -511,9 +598,26 @@ else
     private string GetPromotionTypeText()
     {
         if (promotion is null) return string.Empty;
+        if (promotion.Vouchers.Count > 0)
+        {
+            var countSuffix = promotion.Vouchers.Count > 1 ? $" ({promotion.Vouchers.Count} voucher)" : string.Empty;
+            if (promotion.PromotionProducts.Count > 0)
+                return $"Hóa đơn & Món bánh{countSuffix}";
+
+            var hasInvoice = promotion.Vouchers.Any(v => !string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) && v.MinCustomerTotalSpent is not > 0);
+            var hasVip = promotion.Vouchers.Any(v => v.MinCustomerTotalSpent is > 0);
+            var hasFree = promotion.Vouchers.Any(v => string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) && v.MinCustomerTotalSpent is not > 0);
+
+            if (hasInvoice && hasVip) return $"Theo hóa đơn & VIP{countSuffix}";
+            if (hasInvoice && hasFree) return $"Theo hóa đơn & Tự do{countSuffix}";
+            if (hasVip && hasFree) return $"Khách VIP & Tự do{countSuffix}";
+            if (hasVip) return $"Khách hàng VIP{countSuffix}";
+            if (hasFree) return $"Voucher tự do{countSuffix}";
+            return $"Theo tổng hóa đơn{countSuffix}";
+        }
         if (string.Equals(promotion.PromotionType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase)
             || promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0)
-            return promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0 ? "Voucher khách hàng" : "Voucher tự do";
+            return promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0 ? "Voucher khách hàng VIP" : "Voucher tự do";
         if (promotion.PromotionInvoice is not null && promotion.PromotionProducts.Count > 0)
             return "Hóa đơn + Món bánh";
         if (promotion.PromotionInvoice is not null)
@@ -521,13 +625,32 @@ else
         if (promotion.PromotionOrderTier is not null)
             return "Theo ngưỡng hóa đơn";
         if (promotion.PromotionProducts.Count > 0)
-            return "Chương trình món bánh";
+            return "Theo món bánh";
         return "Điều kiện chung";
     }
 
     private string GetDiscountHeadline()
     {
         if (promotion is null) return "Ưu đãi";
+        if (promotion.Vouchers.Count > 1)
+        {
+            var maxPct = promotion.Vouchers.Where(v => v.DiscountAmount is null).Select(v => v.DiscountPercent).DefaultIfEmpty(0).Max();
+            var maxAmt = promotion.Vouchers.Where(v => v.DiscountAmount is > 0).Select(v => v.DiscountAmount!.Value).DefaultIfEmpty(0).Max();
+            if (maxPct > 0 && maxAmt > 0)
+                return $"{promotion.Vouchers.Count} VOUCHER · TỚI {maxPct:0.##}% / {maxAmt:N0} đ";
+            if (maxPct > 0)
+                return $"{promotion.Vouchers.Count} VOUCHER · GIẢM TỚI {maxPct:0.##}%";
+            if (maxAmt > 0)
+                return $"{promotion.Vouchers.Count} VOUCHER · GIẢM TỚI {maxAmt:N0} đ";
+            return $"{promotion.Vouchers.Count} VOUCHER ƯU ĐÃI";
+        }
+        if (promotion.Vouchers.Count == 1)
+        {
+            var v = promotion.Vouchers.First();
+            return v.DiscountAmount is > 0
+                ? $"GIẢM {v.DiscountAmount.Value:N0} đ"
+                : $"GIẢM {v.DiscountPercent:0.##}%";
+        }
         if (promotion.PromotionInvoice is { } inv)
         {
             if (inv.DiscountAmount is > 0)
@@ -556,6 +679,11 @@ else
     private string GetDiscountSubline()
     {
         if (promotion is null) return string.Empty;
+        if (promotion.Vouchers.Count > 1)
+        {
+            var codes = string.Join(", ", promotion.Vouchers.Take(4).Select(v => v.VoucherCode));
+            return $"Gồm {promotion.Vouchers.Count} mã: {codes}";
+        }
         var parts = new List<string>();
         if (promotion.PromotionInvoice is { } inv)
         {
@@ -588,14 +716,16 @@ else
         return parts.Count > 0 ? string.Join(" · ", parts) : "Áp dụng theo điều kiện chiến dịch";
     }
 
-    private async Task CopyVoucherCode()
+    private async Task CopyVoucherCode() => await CopySpecificCode(promotion?.PromotionCode);
+
+    private async Task CopySpecificCode(string? code)
     {
-        if (string.IsNullOrWhiteSpace(promotion?.PromotionCode)) return;
+        if (string.IsNullOrWhiteSpace(code)) return;
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", promotion.PromotionCode);
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", code);
             actionError = false;
-            actionMessage = $"Đã sao chép mã {promotion.PromotionCode} vào bộ nhớ đệm!";
+            actionMessage = $"Đã sao chép mã {code} vào bộ nhớ đệm!";
         }
         catch
         {

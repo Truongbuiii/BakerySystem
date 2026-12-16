@@ -38,16 +38,17 @@ public sealed class PosService(IBakeryDbContext db)
         var today = DateTime.Today;
         var promotions = await db.Promotions
             .Include(p => p.PromotionInvoice)
+            .Include(p => p.Vouchers)
             .Include(p => p.PromotionProducts).ThenInclude(pp => pp.Product)
             .Where(p => p.Status == PromotionStatus.Active
                      && p.StartDate <= today
                      && p.EndDate >= today
-                     && (p.PromotionInvoice == null
-                         || p.PromotionInvoice.UsageLimit == null
-                         || p.PromotionInvoice.UsedCount < p.PromotionInvoice.UsageLimit))
-            .OrderByDescending(p => p.PromotionInvoice != null
-                ? (p.PromotionInvoice.DiscountAmount ?? p.PromotionInvoice.DiscountPercent)
-                : (p.PromotionProducts.FirstOrDefault() != null ? p.PromotionProducts.First().DiscountPercent : 0))
+                     && (p.Vouchers.Any(v => v.Status == PromotionStatus.Active && (v.UsageLimit == null || v.UsedCount < v.UsageLimit))
+                         || p.PromotionProducts.Any()
+                         || (p.PromotionInvoice != null
+                             && (p.PromotionInvoice.UsageLimit == null
+                                 || p.PromotionInvoice.UsedCount < p.PromotionInvoice.UsageLimit))))
+            .OrderByDescending(p => p.StartDate)
             .ToListAsync(ct);
 
         return new PosCatalog
@@ -87,12 +88,17 @@ public sealed class PosService(IBakeryDbContext db)
         return customer;
     }
 
-    public Task<Promotion?> FindPromotionAsync(string code, CancellationToken ct = default) =>
-        db.Promotions
+    public Task<Promotion?> FindPromotionAsync(string code, CancellationToken ct = default)
+    {
+        var normalized = code.Trim().ToUpper();
+        return db.Promotions
             .Include(p => p.PromotionInvoice)
+            .Include(p => p.Vouchers)
             .Include(p => p.PromotionProducts).ThenInclude(pp => pp.Product)
-            .FirstOrDefaultAsync(p => p.PromotionCode.ToUpper() == code.Trim().ToUpper()
-                && p.Status == PromotionStatus.Active, ct);
+            .FirstOrDefaultAsync(p => p.Status == PromotionStatus.Active
+                && (p.Vouchers.Any(v => v.Status == PromotionStatus.Active && v.VoucherCode.ToUpper() == normalized)
+                    || p.PromotionCode.ToUpper() == normalized), ct);
+    }
 
     public async Task<decimal> GetCustomerTotalSpentAsync(int customerId, CancellationToken ct = default) =>
         await db.Orders.AsNoTracking()
@@ -119,6 +125,7 @@ public sealed class PosService(IBakeryDbContext db)
         decimal discountAmount,
         decimal finalAmount,
         string paymentMethod,
+        int? voucherId = null,
         CancellationToken ct = default)
     {
         var customer = selectedCustomer
@@ -157,6 +164,7 @@ public sealed class PosService(IBakeryDbContext db)
             CustomerID = customer.CustomerID,
             EmployeeID = employeeId,
             PromotionID = promotionId,
+            VoucherID = voucherId,
             OrderDate = DateTime.Now,
             TotalAmount = totalAmount,
             DiscountAmount = discountAmount,
@@ -183,6 +191,22 @@ public sealed class PosService(IBakeryDbContext db)
                 SubTotal = line.SubTotal
             });
             stockById[line.ProductID].Quantity -= line.Quantity;
+        }
+
+        if (voucherId.HasValue)
+        {
+            var voucher = await db.PromotionVouchers.FirstOrDefaultAsync(v => v.VoucherID == voucherId.Value, ct);
+            if (voucher != null)
+            {
+                var activeUsedCount = await db.Orders.CountAsync(
+                    o => o.VoucherID == voucherId.Value
+                        && o.Status != OrderStatus.Cancelled, ct);
+                if (voucher.UsageLimit.HasValue && activeUsedCount >= voucher.UsageLimit.Value)
+                {
+                    throw new InvalidOperationException($"Mã voucher '{voucher.VoucherCode}' đã đạt giới hạn lượt sử dụng.");
+                }
+                voucher.UsedCount = activeUsedCount + 1;
+            }
         }
 
         if (promotionId.HasValue)

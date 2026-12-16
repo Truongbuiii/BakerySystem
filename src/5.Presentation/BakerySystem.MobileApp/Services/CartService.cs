@@ -26,6 +26,8 @@ public class CartService
     public string AppliedVoucherCode { get; private set; } = string.Empty;
     private int? AppliedPromotionId { get; set; }
     private Promotion? appliedPromotion;
+    public int? AppliedVoucherId { get; private set; }
+    public PromotionVoucher? AppliedVoucher { get; private set; }
     public decimal DiscountPercent { get; private set; } = 0;
     public decimal? FixedDiscountAmount { get; private set; }
     public decimal MaxDiscountAmount { get; private set; } = 0;
@@ -51,23 +53,43 @@ public class CartService
     {
         get
         {
+            if (AppliedVoucher is { } v)
+            {
+                if (SubTotalAmount < v.MinOrderAmount)
+                    return 0;
+
+                decimal discount;
+                if (v.DiscountAmount is > 0)
+                {
+                    discount = v.DiscountAmount.Value;
+                }
+                else
+                {
+                    discount = SubTotalAmount * (v.DiscountPercent / 100m);
+                    if (v.MaxDiscountAmount is > 0 && discount > v.MaxDiscountAmount.Value)
+                        discount = v.MaxDiscountAmount.Value;
+                }
+
+                return Math.Min(SubTotalAmount, Math.Round(discount, 0));
+            }
+
             var invoicePromotion = appliedPromotion?.PromotionInvoice;
             if (invoicePromotion is null || SubTotalAmount < invoicePromotion.MinOrderAmount)
                 return 0;
 
-            decimal discount;
+            decimal legacyDiscount;
             if (invoicePromotion.DiscountAmount is > 0)
             {
-                discount = invoicePromotion.DiscountAmount.Value;
+                legacyDiscount = invoicePromotion.DiscountAmount.Value;
             }
             else
             {
-                discount = SubTotalAmount * (invoicePromotion.DiscountPercent / 100m);
-                if (invoicePromotion.MaxDiscountAmount is > 0 && discount > invoicePromotion.MaxDiscountAmount.Value)
-                    discount = invoicePromotion.MaxDiscountAmount.Value;
+                legacyDiscount = SubTotalAmount * (invoicePromotion.DiscountPercent / 100m);
+                if (invoicePromotion.MaxDiscountAmount is > 0 && legacyDiscount > invoicePromotion.MaxDiscountAmount.Value)
+                    legacyDiscount = invoicePromotion.MaxDiscountAmount.Value;
             }
 
-            return Math.Min(SubTotalAmount, Math.Round(discount, 0));
+            return Math.Min(SubTotalAmount, Math.Round(legacyDiscount, 0));
         }
     }
 
@@ -140,7 +162,21 @@ public class CartService
                 return string.Empty;
 
             var summaries = new List<string>();
-            if (appliedPromotion.PromotionInvoice is { } invoice)
+            if (AppliedVoucher is { } v)
+            {
+                if (v.DiscountAmount is > 0)
+                {
+                    summaries.Add($"giảm {v.DiscountAmount.Value:N0}đ đơn từ {v.MinOrderAmount:N0}đ");
+                }
+                else
+                {
+                    var cap = v.MaxDiscountAmount is > 0
+                        ? $" (tối đa {v.MaxDiscountAmount.Value:N0}đ)"
+                        : string.Empty;
+                    summaries.Add($"giảm {v.DiscountPercent:0.##}% đơn từ {v.MinOrderAmount:N0}đ{cap}");
+                }
+            }
+            else if (appliedPromotion.PromotionInvoice is { } invoice)
             {
                 if (invoice.DiscountAmount is > 0)
                 {
@@ -244,6 +280,8 @@ public class CartService
         AppliedVoucherCode = string.Empty;
         AppliedPromotionId = null;
         appliedPromotion = null;
+        AppliedVoucherId = null;
+        AppliedVoucher = null;
         DiscountPercent = 0;
         FixedDiscountAmount = null;
         MaxDiscountAmount = 0;
@@ -256,6 +294,8 @@ public class CartService
         AppliedVoucherCode = string.Empty;
         AppliedPromotionId = null;
         appliedPromotion = null;
+        AppliedVoucherId = null;
+        AppliedVoucher = null;
         DiscountPercent = 0;
         FixedDiscountAmount = null;
         MaxDiscountAmount = 0;
@@ -263,14 +303,40 @@ public class CartService
         NotifyStateChanged();
     }
 
+    public bool ApplyVoucher(Promotion promo, PromotionVoucher voucher)
+    {
+        AppliedVoucherCode = voucher.VoucherCode;
+        AppliedPromotionId = promo.PromotionID;
+        appliedPromotion = promo;
+        AppliedVoucherId = voucher.VoucherID;
+        AppliedVoucher = voucher;
+        DiscountPercent = voucher.DiscountPercent;
+        FixedDiscountAmount = voucher.DiscountAmount is > 0 ? voucher.DiscountAmount.Value : null;
+        MaxDiscountAmount = voucher.MaxDiscountAmount ?? 0;
+        MinOrderAmount = voucher.MinOrderAmount;
+        NotifyStateChanged();
+        return true;
+    }
+
     public bool ApplyPromotion(Promotion promo)
     {
-        if (promo.PromotionInvoice is null && promo.PromotionProducts.Count == 0)
+        var activeVouchers = promo.Vouchers
+            .Where(v => v.Status == PromotionStatus.Active)
+            .ToList();
+        if (activeVouchers.Count == 1)
+            return ApplyVoucher(promo, activeVouchers[0]);
+
+        if (promo.PromotionInvoice is null && promo.PromotionProducts.Count == 0 && activeVouchers.Count == 0)
             return false;
+
+        if (activeVouchers.Count > 1)
+            return ApplyVoucher(promo, activeVouchers[0]);
 
         AppliedVoucherCode = promo.PromotionCode;
         AppliedPromotionId = promo.PromotionID;
         appliedPromotion = promo;
+        AppliedVoucherId = null;
+        AppliedVoucher = null;
         DiscountPercent = promo.PromotionInvoice?.DiscountPercent
             ?? promo.PromotionProducts.FirstOrDefault()?.DiscountPercent
             ?? 0;
@@ -291,9 +357,16 @@ public class CartService
     {
         if (string.IsNullOrWhiteSpace(code)) return false;
 
-        var promo = await _apiClient.FindPromotionAsync(code);
+        var normalized = code.Trim().ToUpperInvariant();
+        var promo = await _apiClient.FindPromotionAsync(normalized);
         if (promo is null)
             return false;
+
+        var matchedVoucher = promo.Vouchers.FirstOrDefault(v =>
+            v.Status == PromotionStatus.Active &&
+            string.Equals(v.VoucherCode, normalized, StringComparison.OrdinalIgnoreCase));
+        if (matchedVoucher is not null)
+            return ApplyVoucher(promo, matchedVoucher);
 
         return ApplyPromotion(promo);
     }
@@ -322,7 +395,8 @@ public class CartService
                 item.ProductID,
                 item.Quantity,
                 item.UnitPrice,
-                item.SubTotal)).ToList());
+                item.SubTotal)).ToList(),
+            AppliedVoucherId);
 
         var order = await _apiClient.CreateOrderAsync(request);
         if (order != null)

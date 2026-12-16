@@ -100,12 +100,12 @@
                             </h3>
                             <div class="grid gap-3.5">
                                 <label>
-                                    <span>Mã khuyến mãi <strong class="text-rose-500">*</strong></span>
+                                    <span>Mã chiến dịch <strong class="text-rose-500">*</strong></span>
                                     <input class="bakery-input w-full uppercase font-bold tracking-wider" 
-                                           placeholder="Ví dụ: BAKERY2026, BANHMOI..." 
+                                           placeholder="Ví dụ: NOEL2026, TET2027..." 
                                            @bind="campaign.PromotionCode" 
                                            disabled="@editingHasUsed" />
-                                    <small class="text-[10px] text-slate-400">Khách hàng hoặc quầy nhập mã này để hưởng ưu đãi.</small>
+                                    <small class="text-[10px] text-slate-400">Mã định danh của chương trình khuyến mãi (có thể chứa nhiều voucher con).</small>
                                 </label>
 
                                 <label>
@@ -144,16 +144,25 @@
                                     </label>
                                 </div>
 
-                                <label>
-                                    <span>Giới hạn số lượt sử dụng toàn hệ thống</span>
-                                    <input class="bakery-input w-full font-semibold" 
-                                           type="number" 
-                                           min="1" 
-                                           step="1" 
-                                           placeholder="Để trống = Không giới hạn lượt dùng" 
-                                           @bind="usageLimit" />
-                                    <small class="text-[10px] text-slate-400">Hệ thống tự động đóng mã khi đạt đủ số lượt phát hành.</small>
-                                </label>
+                                @if (selectedPromoType == "product")
+                                {
+                                    <label>
+                                        <span>Giới hạn số lượt sử dụng toàn hệ thống</span>
+                                        <input class="bakery-input w-full font-semibold" 
+                                               type="number" 
+                                               min="1" 
+                                               step="1" 
+                                               placeholder="Để trống = Không giới hạn lượt dùng" 
+                                               @bind="usageLimit" />
+                                        <small class="text-[10px] text-slate-400">Hệ thống tự động đóng mã khi đạt đủ số lượt phát hành.</small>
+                                    </label>
+                                }
+                                else
+                                {
+                                    <div class="p-2.5 rounded-lg text-[11px]" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
+                                        Mỗi voucher con bên phải có <strong>mã riêng, loại ưu đãi riêng và giới hạn lượt dùng riêng</strong>. Bạn có thể tạo 1 hoặc nhiều voucher trong cùng chiến dịch này.
+                                    </div>
+                                }
                             </div>
                         </div>
                     </div>
@@ -161,20 +170,20 @@
                     <!-- CỘT PHẢI (560px): CHỌN 1 TRONG 3 LOẠI KHUYẾN MÃI & CẤU HÌNH ĐIỀU KIỆN -->
                     <div class="promotion-form-column">
                         <div class="promotion-form-section">
-                            <!-- 3 Radio Cards Chọn loại khuyến mãi -->
+                            <!-- 2 Radio Cards Chọn loại chiến dịch: Voucher (1-N) hoặc Theo món bánh -->
                             <div class="mb-3">
                                 <div class="promotion-group-title">
                                     <span>Loại hình khuyến mãi</span>
-                                    <small>(Chọn 1 trong 3 hình thức bên dưới)</small>
+                                    <small>(Chọn chiến dịch Voucher hóa đơn/VIP hoặc giảm giá theo từng món bánh)</small>
                                 </div>
-                                <div class="promotion-type-grid promotion-type-grid-3">
-                                    <div class="promotion-type-card @(selectedPromoType == "invoice" ? "active" : "")"
+                                <div class="promotion-type-grid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem;">
+                                    <div class="promotion-type-card @(selectedPromoType != "product" ? "active" : "")"
                                          @onclick='() => SelectPromoType("invoice")'>
                                         <div class="promotion-type-card-content">
-                                            <span class="icon">🧾</span>
+                                            <span class="icon">🎟️</span>
                                             <div class="text-wrap">
-                                                <strong class="title">Theo tổng đơn</strong>
-                                                <span class="desc">Theo giá trị đơn</span>
+                                                <strong class="title">Voucher Hóa đơn / VIP</strong>
+                                                <span class="desc">Tạo 1 hoặc nhiều voucher</span>
                                             </div>
                                         </div>
                                         <div class="promotion-type-radio-dot"></div>
@@ -186,19 +195,7 @@
                                             <span class="icon">🍰</span>
                                             <div class="text-wrap">
                                                 <strong class="title">Theo món bánh</strong>
-                                                <span class="desc">Giảm từng món</span>
-                                            </div>
-                                        </div>
-                                        <div class="promotion-type-radio-dot"></div>
-                                    </div>
-
-                                    <div class="promotion-type-card @(selectedPromoType == "customer" ? "active" : "")"
-                                         @onclick='() => SelectPromoType("customer")'>
-                                        <div class="promotion-type-card-content">
-                                            <span class="icon">👑</span>
-                                            <div class="text-wrap">
-                                                <strong class="title">Khách VIP</strong>
-                                                <span class="desc">Theo chi tiêu</span>
+                                                <span class="desc">Giảm giá từng sản phẩm</span>
                                             </div>
                                         </div>
                                         <div class="promotion-type-radio-dot"></div>
@@ -206,108 +203,137 @@
                                 </div>
                             </div>
 
-                            <!-- CHI TIẾT NẾU CHỌN: GIẢM THEO TỔNG ĐƠN HÀNG HOẶC VOUCHER KHÁCH HÀNG / TỰ DO -->
-                            @if (selectedPromoType == "invoice" || selectedPromoType == "customer")
+                            <!-- CHI TIẾT NẾU CHỌN: CHIẾN DỊCH VOUCHER (1-N VOUCHER CON) -->
+                            @if (selectedPromoType != "product")
                             {
                                 <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                                    @if (selectedPromoType == "customer")
-                                    {
-                                        <div class="mb-3 pb-3 border-b border-slate-200 dark:border-slate-700">
-                                            <label class="block">
-                                                <span>Tổng chi tiêu tích lũy tối thiểu của khách hàng (đ)</span>
-                                                <input class="bakery-input w-full font-bold text-amber-700 dark:text-amber-400"
-                                                       type="number" min="0" step="100000"
-                                                       placeholder="0 = Voucher tự do cho mọi khách hàng"
-                                                       @bind="minCustomerTotalSpent" disabled="@editingHasUsed" />
-                                                <small class="text-[10px] text-slate-400">Nhập 2,000,000 để chỉ áp dụng cho khách đã mua tích lũy từ 2 triệu trở lên; để 0 nếu là voucher tự do.</small>
-                                            </label>
-                                            @if (!editingHasUsed)
-                                            {
-                                                <div class="promotion-preset-chips">
-                                                    <button type="button" class="promotion-preset-chip @(minCustomerTotalSpent == 0 ? "active" : "")" @onclick="() => minCustomerTotalSpent = 0">Tự do (0 đ)</button>
-                                                    <button type="button" class="promotion-preset-chip @(minCustomerTotalSpent == 1000000 ? "active" : "")" @onclick="() => minCustomerTotalSpent = 1000000">Từ 1 triệu</button>
-                                                    <button type="button" class="promotion-preset-chip @(minCustomerTotalSpent == 2000000 ? "active" : "")" @onclick="() => minCustomerTotalSpent = 2000000">Từ 2 triệu</button>
-                                                    <button type="button" class="promotion-preset-chip @(minCustomerTotalSpent == 5000000 ? "active" : "")" @onclick="() => minCustomerTotalSpent = 5000000">Từ 5 triệu</button>
+                                    <div class="flex items-center justify-between gap-2 mb-3">
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Danh sách Voucher trong chiến dịch</span>
+                                            <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700;">
+                                                @draftVouchers.Count voucher
+                                            </span>
+                                        </div>
+                                        @if (!editingHasUsed)
+                                        {
+                                            <button type="button" class="bakery-btn bakery-btn-primary bakery-btn-sm" @onclick="AddDraftVoucher">
+                                                <iconify-icon icon="solar:add-circle-linear"></iconify-icon>
+                                                <span>Thêm voucher</span>
+                                            </button>
+                                        }
+                                    </div>
+
+                                    <div style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 410px; overflow-y: auto; padding-right: 2px;">
+                                        @for (var idx = 0; idx < draftVouchers.Count; idx++)
+                                        {
+                                            var vDraft = draftVouchers[idx];
+                                            var voucherIndex = idx;
+                                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.85rem;">
+                                                <div class="flex items-center justify-between gap-2 mb-2.5 pb-2" style="border-bottom: 1px dashed #e2e8f0;">
+                                                    <span class="text-xs font-bold text-slate-700">Voucher #@(voucherIndex + 1)</span>
+                                                    @if (!editingHasUsed && draftVouchers.Count > 1)
+                                                    {
+                                                        <button type="button"
+                                                                style="background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3; border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer;"
+                                                                @onclick="() => RemoveDraftVoucher(voucherIndex)">
+                                                            Xóa voucher
+                                                        </button>
+                                                    }
                                                 </div>
-                                            }
-                                            <div class="promotion-vip-preview @(minCustomerTotalSpent <= 0 || EligibleVipCustomerCount > 0 ? "is-ready" : "is-empty")">
-                                                <iconify-icon icon="@(minCustomerTotalSpent <= 0 || EligibleVipCustomerCount > 0 ? "solar:users-group-rounded-bold" : "solar:info-circle-bold")"></iconify-icon>
-                                                @if (minCustomerTotalSpent <= 0)
+
+                                                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem;">
+                                                    <label class="block">
+                                                        <span>Mã voucher <strong class="text-rose-500">*</strong></span>
+                                                        <input class="bakery-input w-full uppercase font-mono font-bold"
+                                                               placeholder="VD: SALE10, VIP50K..."
+                                                               @bind="vDraft.VoucherCode"
+                                                               disabled="@editingHasUsed" />
+                                                    </label>
+                                                    <label class="block">
+                                                        <span>Loại voucher</span>
+                                                        <select class="bakery-input w-full" @bind="vDraft.VoucherCategory" disabled="@editingHasUsed">
+                                                            <option value="invoice">Theo tổng hóa đơn</option>
+                                                            <option value="vip">Khách hàng VIP (theo chi tiêu)</option>
+                                                            <option value="free">Voucher tự do (mọi khách)</option>
+                                                        </select>
+                                                    </label>
+                                                </div>
+
+                                                <div class="mt-2.5">
+                                                    <label class="block">
+                                                        <span>Tên hiển thị voucher</span>
+                                                        <input class="bakery-input w-full"
+                                                               placeholder="VD: Giảm 10% cho đơn từ 150K"
+                                                               @bind="vDraft.VoucherName" />
+                                                    </label>
+                                                </div>
+
+                                                @if (vDraft.VoucherCategory == "vip")
                                                 {
-                                                    <span>Áp dụng tự do cho <strong>toàn bộ khách hàng</strong>.</span>
+                                                    <div class="mt-2.5">
+                                                        <label class="block">
+                                                            <span>Tổng chi tiêu tích lũy tối thiểu của khách (đ)</span>
+                                                            <input class="bakery-input w-full font-bold"
+                                                                   type="number" min="100000" step="100000"
+                                                                   @bind="vDraft.MinCustomerTotalSpent"
+                                                                   disabled="@editingHasUsed" />
+                                                        </label>
+                                                    </div>
                                                 }
-                                                else if (EligibleVipCustomerCount > 0)
+
+                                                <div class="flex items-center justify-between flex-wrap gap-2 mt-2.5 mb-2">
+                                                    <span class="text-[11px] font-bold text-slate-600">Hình thức giảm giá:</span>
+                                                    <div class="promotion-discount-tabs m-0">
+                                                        <button type="button"
+                                                                class="promotion-discount-tab-btn @(vDraft.DiscountMode == "percent" ? "active" : "")"
+                                                                @onclick='() => vDraft.DiscountMode = "percent"'
+                                                                disabled="@editingHasUsed">Giảm theo %</button>
+                                                        <button type="button"
+                                                                class="promotion-discount-tab-btn @(vDraft.DiscountMode == "amount" ? "active" : "")"
+                                                                @onclick='() => vDraft.DiscountMode = "amount"'
+                                                                disabled="@editingHasUsed">Tiền cố định (đ)</button>
+                                                    </div>
+                                                </div>
+
+                                                @if (vDraft.DiscountMode == "percent")
                                                 {
-                                                    <span>Hiện có <strong>@EligibleVipCustomerCount khách hàng</strong> đạt mốc chi tiêu hoàn tất từ <strong>@minCustomerTotalSpent.ToString("N0") đ</strong>.</span>
+                                                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem;">
+                                                        <label class="block">
+                                                            <span>Tỷ lệ giảm (%) <strong class="text-rose-500">*</strong></span>
+                                                            <input class="bakery-input w-full font-bold" type="number" min="1" max="100" step="1"
+                                                                   @bind="vDraft.DiscountPercent" disabled="@editingHasUsed" />
+                                                        </label>
+                                                        <label class="block">
+                                                            <span>Giảm tối đa (đ) <strong class="text-rose-500">*</strong></span>
+                                                            <input class="bakery-input w-full" type="number" min="1000" step="1000"
+                                                                   @bind="vDraft.MaxDiscountAmount" disabled="@editingHasUsed" />
+                                                        </label>
+                                                    </div>
                                                 }
                                                 else
                                                 {
-                                                    <span>Chưa có khách hàng nào đạt mốc <strong>@minCustomerTotalSpent.ToString("N0") đ</strong> (tính theo đơn hoàn tất).</span>
+                                                    <label class="block">
+                                                        <span>Số tiền giảm trực tiếp (đ) <strong class="text-rose-500">*</strong></span>
+                                                        <input class="bakery-input w-full font-bold text-emerald-600" type="number" min="1000" step="1000"
+                                                               @bind="vDraft.DiscountAmount" disabled="@editingHasUsed" />
+                                                    </label>
                                                 }
-                                            </div>
-                                        </div>
-                                    }
 
-                                    <div class="flex items-center justify-between flex-wrap gap-2 mb-2.5">
-                                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Hình thức giảm giá:</span>
-                                        <div class="promotion-discount-tabs m-0">
-                                            <button type="button"
-                                                    class="promotion-discount-tab-btn @(invoiceDiscountType == "percent" ? "active" : "")"
-                                                    @onclick='() => invoiceDiscountType = "percent"'
-                                                    disabled="@editingHasUsed">
-                                                Giảm theo %
-                                            </button>
-                                            <button type="button"
-                                                    class="promotion-discount-tab-btn @(invoiceDiscountType == "amount" ? "active" : "")"
-                                                    @onclick='() => invoiceDiscountType = "amount"'
-                                                    disabled="@editingHasUsed">
-                                                Số tiền cố định (đ)
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div class="grid gap-3">
-                                        @if (invoiceDiscountType == "percent")
-                                        {
-                                            <div class="grid grid-cols-2 gap-3">
-                                                <label>
-                                                    <span>Tỷ lệ giảm giá (%) <strong class="text-rose-500">*</strong></span>
-                                                    <div class="promotion-input-suffix-wrap">
-                                                        <input class="bakery-input font-bold"
-                                                               type="number" min="1" max="100" step="1"
-                                                               @bind="invoicePercent" disabled="@editingHasUsed" />
-                                                        <span class="suffix-symbol">%</span>
-                                                    </div>
-                                                </label>
-                                                <label>
-                                                    <span>Mức giảm tối đa (đ) <strong class="text-rose-500">*</strong></span>
-                                                    <input class="bakery-input w-full font-semibold"
-                                                           type="number" min="1000" step="1000"
-                                                           placeholder="Ví dụ: 50000"
-                                                           @bind="invoiceCap" disabled="@editingHasUsed" />
-                                                </label>
+                                                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-top: 0.65rem;">
+                                                    <label class="block">
+                                                        <span>Đơn tối thiểu (đ)</span>
+                                                        <input class="bakery-input w-full" type="number" min="0" step="5000"
+                                                               @bind="vDraft.MinOrderAmount" disabled="@editingHasUsed" />
+                                                    </label>
+                                                    <label class="block">
+                                                        <span>Giới hạn lượt dùng</span>
+                                                        <input class="bakery-input w-full" type="number" min="1" step="1"
+                                                               placeholder="Trống = không giới hạn"
+                                                               @bind="vDraft.UsageLimit" />
+                                                    </label>
+                                                </div>
                                             </div>
                                         }
-                                        else
-                                        {
-                                            <label>
-                                                <span>Số tiền giảm trực tiếp (đ) <strong class="text-rose-500">*</strong></span>
-                                                <input class="bakery-input w-full font-bold text-emerald-600 dark:text-emerald-400"
-                                                       type="number" min="1000" step="1000"
-                                                       placeholder="Ví dụ: 20000, 50000"
-                                                       @bind="invoiceDiscountAmount" disabled="@editingHasUsed" />
-                                                <small class="text-[10px] text-slate-400">Trừ thẳng số tiền này vào hóa đơn khi thỏa điều kiện.</small>
-                                            </label>
-                                        }
-
-                                        <label>
-                                            <span>Giá trị đơn hàng tối thiểu để áp dụng (đ)</span>
-                                            <input class="bakery-input w-full font-semibold"
-                                                   type="number" min="0" step="5000"
-                                                   placeholder="0 = Áp dụng mọi đơn"
-                                                   @bind="minimum" disabled="@editingHasUsed" />
-                                            <small class="text-[10px] text-slate-400">@(selectedPromoType == "customer" ? "Tùy chọn: để 0 nếu không giới hạn giá trị đơn tối thiểu." : "Đơn hàng phải đạt từ mức tiền này trở lên mới có thể nhập mã voucher.")</small>
-                                        </label>
                                     </div>
                                 </div>
                             }
@@ -492,13 +518,9 @@
                 <!-- Footer hành động -->
                 <div class="promotion-form-actions">
                     <div class="text-xs text-slate-500">
-                        @if (selectedPromoType == "invoice")
+                        @if (selectedPromoType != "product")
                         {
-                            <span>Loại ưu đãi: <strong>Voucher theo tổng đơn hàng</strong> (Hóa đơn từ @(minimum > 0 ? $"{minimum:N0} đ" : "mọi mức")).</span>
-                        }
-                        else if (selectedPromoType == "customer")
-                        {
-                            <span>Loại ưu đãi: <strong>@(minCustomerTotalSpent > 0 ? $"Voucher khách hàng (tổng mua từ {minCustomerTotalSpent:N0} đ)" : "Voucher tự do cho khách hàng")</strong>.</span>
+                            <span>Loại ưu đãi: <strong>Chiến dịch Voucher Hóa đơn / VIP</strong> (Đang cấu hình <strong>@draftVouchers.Count voucher</strong>).</span>
                         }
                         else
                         {
@@ -533,23 +555,33 @@
 }
 
 <div class="bakery-filter-card mb-4">
-    <div class="bakery-filter-toolbar">
-        <div class="bakery-filter-search-box">
-            <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
-            <input class="w-full" placeholder="Tìm theo mã, tên hoặc mô tả chương trình..."
+    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <div style="position: relative; flex: 1 1 320px; min-width: 220px;">
+            <iconify-icon icon="solar:magnifer-linear"
+                          style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 1rem; pointer-events: none;"></iconify-icon>
+            <input class="bakery-input w-full"
+                   style="padding-left: 2.35rem; height: 42px;"
+                   placeholder="Tìm theo mã chiến dịch, mã voucher, tên hoặc mô tả..."
                    @bind="promotionSearch" @bind:event="oninput" />
         </div>
-        <button type="button" class="bakery-btn bakery-btn-outline" @onclick="() => showAdvancedPromotionFilters = !showAdvancedPromotionFilters">
-            <iconify-icon icon="solar:tuning-2-linear"></iconify-icon>
-            @(showAdvancedPromotionFilters ? "Thu gọn bộ lọc" : "Tìm kiếm nâng cao")
-        </button>
-        <button type="button" class="bakery-btn bakery-btn-outline" @onclick="ResetPromotionSearch">Đặt lại</button>
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+            <button type="button" class="bakery-btn bakery-btn-outline" style="height: 42px; white-space: nowrap;"
+                    @onclick="() => showAdvancedPromotionFilters = !showAdvancedPromotionFilters">
+                <iconify-icon icon="solar:tuning-2-linear"></iconify-icon>
+                <span>@(showAdvancedPromotionFilters ? "Thu gọn bộ lọc" : "Tìm kiếm nâng cao")</span>
+            </button>
+            <button type="button" class="bakery-btn bakery-btn-outline" style="height: 42px; white-space: nowrap;"
+                    @onclick="ResetPromotionSearch">
+                <span>Đặt lại</span>
+            </button>
+        </div>
     </div>
     @if (showAdvancedPromotionFilters)
     {
-        <div class="promotion-advanced-filters">
-            <label>Trạng thái
-                <select class="bakery-input w-full" @bind="promotionStatusFilter">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
+            <label style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: #475569;">
+                <span>Trạng thái</span>
+                <select class="bakery-input w-full" style="height: 38px;" @bind="promotionStatusFilter">
                     <option value="all">Tất cả trạng thái</option>
                     <option value="active">Đang áp dụng</option>
                     <option value="expired">Đã hết hạn</option>
@@ -557,26 +589,36 @@
                     <option value="inactive">Đã tạm dừng</option>
                 </select>
             </label>
-            <label>Điều kiện áp dụng
-                <select class="bakery-input w-full" @bind="promotionConditionFilter">
+            <label style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: #475569;">
+                <span>Điều kiện áp dụng</span>
+                <select class="bakery-input w-full" style="height: 38px;" @bind="promotionConditionFilter">
                     <option value="all">Tất cả điều kiện</option>
                     <option value="invoice">Theo tổng đơn hàng</option>
                     <option value="product">Theo món bánh</option>
-                    <option value="customer">Khách hàng / Tự do</option>
+                    <option value="customer">Khách hàng VIP / Tự do</option>
                     <option value="both">Tổng đơn hàng và sản phẩm</option>
                 </select>
             </label>
-            <label>Áp dụng từ ngày<input class="bakery-input w-full" type="date" @bind="promotionFromDate" /></label>
-            <label>Đến ngày<input class="bakery-input w-full" type="date" @bind="promotionToDate" /></label>
-            <label>Mức giảm tối thiểu (%)<input class="bakery-input w-full" type="number" min="0" max="100" step="0.01" @bind="promotionMinimumDiscount" /></label>
-            <div class="flex flex-col justify-end gap-2 pb-1">
-                <label class="flex items-center gap-2 text-sm">
+            <label style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: #475569;">
+                <span>Mức giảm tối thiểu (%)</span>
+                <input class="bakery-input w-full" style="height: 38px;" type="number" min="0" max="100" step="1" placeholder="VD: 10" @bind="promotionMinimumDiscount" />
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: #475569;">
+                <span>Áp dụng từ ngày</span>
+                <input class="bakery-input w-full" style="height: 38px;" type="date" @bind="promotionFromDate" />
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: #475569;">
+                <span>Đến ngày</span>
+                <input class="bakery-input w-full" style="height: 38px;" type="date" @bind="promotionToDate" />
+            </label>
+            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 0.45rem; padding-bottom: 0.25rem;">
+                <label style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: #334155; cursor: pointer;">
                     <input type="checkbox" @bind="promotionCurrentOnly" />
-                    Còn trong thời hạn
+                    <span>Còn trong thời hạn</span>
                 </label>
-                <label class="flex items-center gap-2 text-sm">
+                <label style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: #334155; cursor: pointer;">
                     <input type="checkbox" @bind="promotionExpiringOnly" />
-                    Sắp hết hạn trong 7 ngày
+                    <span>Sắp hết hạn trong 7 ngày</span>
                 </label>
             </div>
         </div>
@@ -598,7 +640,13 @@
                     <span class="promotion-list-item-main">
                         <strong>@p.PromotionCode</strong>
                         <span>@p.PromotionName</span>
-                        <small>@p.StartDate.ToString("dd/MM/yyyy") – @p.EndDate.ToString("dd/MM/yyyy")</small>
+                        <small>
+                            @p.StartDate.ToString("dd/MM/yyyy") – @p.EndDate.ToString("dd/MM/yyyy")
+                            @if (p.Vouchers.Count > 0)
+                            {
+                                <span> · @p.Vouchers.Count voucher</span>
+                            }
+                        </small>
                     </span>
                     <span class="promotion-list-item-side">
                         <span class="promotion-status @(IsPromotionCurrentlyValid(p) ? "promotion-status-active" : "")">@GetStatusText(p)</span>
@@ -623,8 +671,12 @@
         {
             var isExpired = selected.EndDate.Date < DateTime.Today;
             var totalDays = Math.Max(1, (selected.EndDate.Date - selected.StartDate.Date).Days + 1);
-            var usedCount = selected.PromotionInvoice?.UsedCount ?? 0;
-            var usageLimitVal = selected.PromotionInvoice?.UsageLimit;
+            var usedCount = selected.Vouchers.Count > 0
+                ? selected.Vouchers.Sum(v => v.UsedCount)
+                : (selected.PromotionInvoice?.UsedCount ?? 0);
+            int? usageLimitVal = selected.Vouchers.Count > 0
+                ? (selected.Vouchers.All(v => v.UsageLimit is > 0) ? selected.Vouchers.Sum(v => v.UsageLimit!.Value) : null)
+                : selected.PromotionInvoice?.UsageLimit;
             var usagePercent = usageLimitVal is > 0 ? Math.Min(100, (int)Math.Round(usedCount * 100.0 / usageLimitVal.Value)) : 0;
             var sampleCalc = GetSampleInvoiceCalculation(selected);
 
@@ -697,6 +749,126 @@
                     <span>@GetRemainingDaysText(selected)</span>
                 </div>
             </div>
+
+            <!-- 2.5 DANH SÁCH VOUCHER CON TRONG CHƯƠNG TRÌNH (1 CHƯƠNG TRÌNH - N VOUCHER) -->
+            @if (selected.Vouchers.Count > 0 || selected.PromotionProducts.Count == 0)
+            {
+                <div class="promotion-price-block">
+                    <div class="promotion-sub-heading">
+                        <h4>
+                            <iconify-icon icon="solar:ticket-sale-bold"></iconify-icon>
+                            <span>Danh sách Voucher trong chương trình</span>
+                        </h4>
+                        <div class="flex items-center gap-2">
+                            <span class="promotion-sub-count">@selected.Vouchers.Count voucher</span>
+                            @if (!isExpired)
+                            {
+                                <button type="button" class="bakery-btn bakery-btn-primary bakery-btn-sm" @onclick="() => OpenAddVoucherModal(selected)">
+                                    <iconify-icon icon="solar:add-circle-linear"></iconify-icon>
+                                    <span>Thêm voucher</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    @if (selected.Vouchers.Count == 0)
+                    {
+                        <div class="p-4 text-center text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                            Chương trình này chưa có mã voucher nào. Nhấn <strong>"Thêm voucher"</strong> để phát hành mã mới.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="promotion-sub-table-wrap">
+                            <table class="promotion-sub-table">
+                                <thead>
+                                    <tr>
+                                        <th>Mã &amp; Tên voucher</th>
+                                        <th>Mức giảm</th>
+                                        <th>Điều kiện</th>
+                                        <th class="text-center">Lượt dùng</th>
+                                        <th class="text-center">Trạng thái</th>
+                                        @if (!isExpired)
+                                        {
+                                            <th class="text-right">Thao tác</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var v in selected.Vouchers.OrderBy(x => x.VoucherID))
+                                    {
+                                        var vActive = v.Status == PromotionStatus.Active;
+                                        var vUsed = usedVoucherIds.Contains(v.VoucherID);
+                                        var (vTypeLabel, vTypeStyle) = GetVoucherTypeBadge(v);
+                                        <tr>
+                                            <td>
+                                                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+                                                    <button type="button"
+                                                            class="font-mono font-bold text-xs text-primary hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                                            title="Sao chép mã @v.VoucherCode"
+                                                            @onclick="() => CopySelectedCodeAsync(v.VoucherCode)">
+                                                        @v.VoucherCode
+                                                    </button>
+                                                    <span style="@vTypeStyle border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; white-space: nowrap; line-height: 1.3;">@vTypeLabel</span>
+                                                </div>
+                                                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">@v.VoucherName</div>
+                                            </td>
+                                            <td class="font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                                                @if (v.DiscountAmount is > 0)
+                                                {
+                                                    <span>-@v.DiscountAmount.Value.ToString("N0") đ</span>
+                                                    <div class="text-[10px] font-normal text-slate-400">Giảm tiền cố định</div>
+                                                }
+                                                else
+                                                {
+                                                    <span>-@v.DiscountPercent.ToString("0.##")%</span>
+                                                    <div class="text-[10px] font-normal text-slate-400">
+                                                        @(v.MaxDiscountAmount is > 0 ? $"Giảm % · Tối đa {v.MaxDiscountAmount.Value:N0} đ" : "Giảm theo %")
+                                                    </div>
+                                                }
+                                            </td>
+                                            <td class="text-xs text-slate-600 dark:text-slate-300">
+                                                <div>@(v.MinOrderAmount > 0 ? $"Đơn từ {v.MinOrderAmount:N0} đ" : "Mọi giá trị đơn")</div>
+                                                @if (v.MinCustomerTotalSpent is > 0)
+                                                {
+                                                    <div class="text-[10px] text-amber-600 dark:text-amber-400">Chi tiêu ≥ @v.MinCustomerTotalSpent.Value.ToString("N0") đ</div>
+                                                }
+                                            </td>
+                                            <td class="text-center text-xs font-semibold whitespace-nowrap">
+                                                @v.UsedCount / @(v.UsageLimit is > 0 ? v.UsageLimit.Value.ToString() : "∞")
+                                            </td>
+                                            <td class="text-center whitespace-nowrap">
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold @(vActive ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400")">
+                                                    @(vActive ? "Đang mở" : "Tạm dừng")
+                                                </span>
+                                            </td>
+                                            @if (!isExpired)
+                                            {
+                                                <td class="text-right whitespace-nowrap">
+                                                    <div class="inline-flex items-center gap-1">
+                                                        <button type="button" class="bakery-btn bakery-btn-outline bakery-btn-sm" title="Sửa voucher" @onclick="() => OpenEditVoucherModal(v)">
+                                                            <iconify-icon icon="solar:pen-linear"></iconify-icon>
+                                                        </button>
+                                                        <button type="button" class="bakery-btn bakery-btn-secondary bakery-btn-sm" title="@(vActive ? "Tạm dừng voucher" : "Mở lại voucher")" @onclick="() => ToggleVoucherStatusAsync(v)">
+                                                            <iconify-icon icon="@(vActive ? "solar:pause-linear" : "solar:play-linear")"></iconify-icon>
+                                                        </button>
+                                                        @if (!vUsed && !vActive)
+                                                        {
+                                                            <button type="button" class="bakery-btn bakery-btn-outline bakery-btn-sm text-rose-600" title="Xóa voucher chưa dùng" @onclick="() => DeleteVoucherAsync(v)">
+                                                                <iconify-icon icon="solar:trash-bin-trash-linear"></iconify-icon>
+                                                            </button>
+                                                        }
+                                                    </div>
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
 
             <!-- 3. GIÁ TIỀN CHƯA GIẢM – TIỀN GIẢM – GIÁ ĐÃ GIẢM (ƯU TIÊN ĐẶT LÊN TRÊN) -->
             @if (sampleCalc is { } sample)
@@ -787,7 +959,13 @@
                         <span class="promotion-info-label">
                             <iconify-icon icon="solar:shield-check-linear"></iconify-icon> Điều kiện & Mức trần
                         </span>
-                        @if (selected.PromotionInvoice is { } inv)
+                        @if (selected.Vouchers.Count > 1)
+                        {
+                            var activeVouchersCount = selected.Vouchers.Count(v => v.Status == PromotionStatus.Active);
+                            <strong class="promotion-info-value">@selected.Vouchers.Count voucher con (@activeVouchersCount đang mở)</strong>
+                            <small class="promotion-info-hint">Mỗi voucher có mã, ngưỡng đơn &amp; lượt dùng riêng bên trên.</small>
+                        }
+                        else if (selected.PromotionInvoice is { } inv)
                         {
                             @if (IsCustomerPromotion(selected))
                             {
@@ -924,6 +1102,135 @@
     </div>
 }
 
+@if (voucherModalOpen && selectedPromotion is { } voucherParent)
+{
+    <div class="promotion-confirm-backdrop" @onclick="CloseVoucherModal">
+        <div class="bakery-modal-card max-w-lg w-full" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="bakery-modal-header">
+                <div class="flex items-center gap-2.5">
+                    <div class="bakery-modal-icon-badge blue"><iconify-icon icon="solar:ticket-sale-bold"></iconify-icon></div>
+                    <div>
+                        <h4 class="text-base font-bold text-slate-800 dark:text-white mb-0">@(editingVoucherId.HasValue ? "Chỉnh sửa voucher" : "Thêm voucher vào chương trình")</h4>
+                        <p class="text-xs text-slate-500 mb-0">@voucherParent.PromotionCode – @voucherParent.PromotionName</p>
+                    </div>
+                </div>
+                <button type="button" class="text-slate-400 hover:text-slate-600 text-lg" @onclick="CloseVoucherModal" aria-label="Đóng">
+                    <iconify-icon icon="solar:close-circle-linear"></iconify-icon>
+                </button>
+            </div>
+
+            <div class="bakery-modal-body space-y-3">
+                @if (!string.IsNullOrWhiteSpace(voucherModalError))
+                {
+                    <div class="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
+                        @voucherModalError
+                    </div>
+                }
+
+                @if (editingVoucherHasUsed)
+                {
+                    <div class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs">
+                        Voucher đã có đơn hàng sử dụng. Chỉ cho phép đổi tên hiển thị và tăng giới hạn lượt dùng.
+                    </div>
+                }
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="block">
+                        <span class="bakery-label">Mã voucher <strong class="text-rose-500">*</strong></span>
+                        <input class="bakery-input w-full uppercase font-mono font-bold"
+                               placeholder="VD: NOEL10, SALE50K"
+                               @bind="voucherCodeInput"
+                               disabled="@editingVoucherHasUsed" />
+                    </label>
+                    <label class="block">
+                        <span class="bakery-label">Loại voucher</span>
+                        <select class="bakery-input w-full" @bind="voucherTypeInput" disabled="@editingVoucherHasUsed">
+                            <option value="Invoice">Theo tổng hóa đơn</option>
+                            <option value="Customer">Khách hàng VIP / Tự do</option>
+                        </select>
+                    </label>
+                </div>
+
+                <label class="block">
+                    <span class="bakery-label">Tên hiển thị voucher <strong class="text-rose-500">*</strong></span>
+                    <input class="bakery-input w-full"
+                           placeholder="VD: Giảm 10% đơn từ 150K"
+                           @bind="voucherNameInput" />
+                </label>
+
+                @if (voucherTypeInput == "Customer")
+                {
+                    <label class="block">
+                        <span class="bakery-label">Chi tiêu tích lũy tối thiểu của khách (đ)</span>
+                        <input class="bakery-input w-full font-bold text-amber-700"
+                               type="number" min="0" step="100000"
+                               @bind="voucherMinSpent"
+                               disabled="@editingVoucherHasUsed" />
+                        <small class="text-[10px] text-slate-400">Nhập 0 nếu là voucher tự do cho mọi khách hàng.</small>
+                    </label>
+                }
+
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Hình thức giảm giá:</span>
+                    <div class="promotion-discount-tabs m-0">
+                        <button type="button" class="promotion-discount-tab-btn @(voucherDiscountType == "percent" ? "active" : "")"
+                                @onclick='() => voucherDiscountType = "percent"' disabled="@editingVoucherHasUsed">Giảm theo %</button>
+                        <button type="button" class="promotion-discount-tab-btn @(voucherDiscountType == "amount" ? "active" : "")"
+                                @onclick='() => voucherDiscountType = "amount"' disabled="@editingVoucherHasUsed">Số tiền cố định</button>
+                    </div>
+                </div>
+
+                @if (voucherDiscountType == "percent")
+                {
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="block">
+                            <span class="bakery-label">Tỷ lệ giảm (%) <strong class="text-rose-500">*</strong></span>
+                            <input class="bakery-input w-full font-bold" type="number" min="1" max="100" step="1"
+                                   @bind="voucherPercent" disabled="@editingVoucherHasUsed" />
+                        </label>
+                        <label class="block">
+                            <span class="bakery-label">Giảm tối đa (đ)</span>
+                            <input class="bakery-input w-full" type="number" min="0" step="1000"
+                                   placeholder="Để trống = không trần"
+                                   @bind="voucherMaxCap" disabled="@editingVoucherHasUsed" />
+                        </label>
+                    </div>
+                }
+                else
+                {
+                    <label class="block">
+                        <span class="bakery-label">Số tiền giảm trực tiếp (đ) <strong class="text-rose-500">*</strong></span>
+                        <input class="bakery-input w-full font-bold text-emerald-600" type="number" min="1000" step="1000"
+                               @bind="voucherDiscountAmount" disabled="@editingVoucherHasUsed" />
+                    </label>
+                }
+
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="block">
+                        <span class="bakery-label">Đơn hàng tối thiểu (đ)</span>
+                        <input class="bakery-input w-full" type="number" min="0" step="5000"
+                               @bind="voucherMinOrder" disabled="@editingVoucherHasUsed" />
+                    </label>
+                    <label class="block">
+                        <span class="bakery-label">Giới hạn lượt sử dụng</span>
+                        <input class="bakery-input w-full" type="number" min="1" step="1"
+                               placeholder="Để trống = không giới hạn"
+                               @bind="voucherUsageLimit" />
+                    </label>
+                </div>
+            </div>
+
+            <div class="bakery-modal-footer">
+                <button type="button" class="bakery-btn bakery-btn-outline" @onclick="CloseVoucherModal" disabled="@voucherSaving">Hủy</button>
+                <button type="button" class="bakery-btn bakery-btn-primary" @onclick="SaveVoucherModalAsync" disabled="@voucherSaving">
+                    <iconify-icon icon="solar:check-circle-bold"></iconify-icon>
+                    <span>@(voucherSaving ? "Đang lưu..." : (editingVoucherId.HasValue ? "Cập nhật voucher" : "Lưu voucher"))</span>
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 <div class="admin-print-report" data-report="promotions">
     <div class="admin-print-header"><div><div class="admin-print-eyebrow">BAKERYSYSTEM</div><h1>Danh sách chương trình khuyến mãi</h1><p>Báo cáo theo bộ lọc hiện tại · Ngày in: @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p></div><div class="admin-print-summary"><strong>@FilteredCampaigns.Count()</strong><span>chương trình</span></div></div>
     <table><thead><tr><th>Mã khuyến mãi</th><th>Chiến dịch</th><th>Thời hạn</th><th>Điều kiện</th><th>Trạng thái</th></tr></thead><tbody>
@@ -954,11 +1261,57 @@
     private List<Product> products = [];
     private List<Category> categories = [];
     private HashSet<int> usedPromotionIds = [];
+    private HashSet<int> usedVoucherIds = [];
     private Promotion campaign = new();
+
+    // State cho modal thêm/sửa voucher con trong chương trình
+    private bool voucherModalOpen;
+    private int? editingVoucherId;
+    private bool editingVoucherHasUsed;
+    private string voucherCodeInput = string.Empty;
+    private string voucherNameInput = string.Empty;
+    private string voucherTypeInput = "Invoice";
+    private string voucherDiscountType = "percent";
+    private decimal voucherPercent = 10;
+    private decimal voucherDiscountAmount = 20000;
+    private decimal? voucherMaxCap = 50000;
+    private decimal voucherMinOrder;
+    private decimal voucherMinSpent;
+    private int? voucherUsageLimit;
+    private bool voucherSaving;
+    private string? voucherModalError;
     private sealed class ProductDiscountDraft
     {
         public decimal DiscountPercent { get; set; } = 10;
         public decimal? MaxDiscountAmount { get; set; } = 50000;
+    }
+
+    private sealed class VoucherDraft
+    {
+        public int VoucherID { get; set; }
+        public string VoucherCode { get; set; } = string.Empty;
+        public string VoucherName { get; set; } = string.Empty;
+        public string VoucherCategory { get; set; } = "invoice"; // "invoice" | "vip" | "free"
+        public string DiscountMode { get; set; } = "percent";    // "percent" | "amount"
+        public decimal DiscountPercent { get; set; } = 10;
+        public decimal DiscountAmount { get; set; } = 30000;
+        public decimal? MaxDiscountAmount { get; set; } = 50000;
+        public decimal MinOrderAmount { get; set; }
+        public decimal MinCustomerTotalSpent { get; set; } = 2000000;
+        public int? UsageLimit { get; set; }
+    }
+
+    private List<VoucherDraft> draftVouchers = [new()];
+
+    private void AddDraftVoucher()
+    {
+        draftVouchers.Add(new VoucherDraft());
+    }
+
+    private void RemoveDraftVoucher(int index)
+    {
+        if (draftVouchers.Count > 1 && index >= 0 && index < draftVouchers.Count)
+            draftVouchers.RemoveAt(index);
     }
 
     private readonly HashSet<int> selectedProductIds = [];
@@ -966,7 +1319,6 @@
     private bool useInvoiceCondition = true;
     private bool useProductCondition;
     private string selectedPromoType = "invoice";
-    private string invoiceDiscountType = "percent";
     private decimal invoiceDiscountAmount = 20000;
     private decimal minCustomerTotalSpent = 2000000;
     private int? usageLimit;
@@ -1105,6 +1457,7 @@
 
             campaigns = await PromotionManager.GetAsync();
             usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+            usedVoucherIds = await PromotionManager.GetUsedVoucherIdsAsync();
             selectedPromotion = campaigns.FirstOrDefault();
             importMessage = pausedDueToLimit > 0
                 ? $"Đã nhập {imported} chương trình từ file Excel ({pausedDueToLimit} chương trình được lưu ở trạng thái Tạm dừng do đã đạt tối đa {PromotionService.MaxActivePromotions} chương trình đang hoạt động)."
@@ -1128,17 +1481,17 @@
             (promotionStatusFilter == "upcoming" && p.StartDate.Date > DateTime.Today) ||
             (promotionStatusFilter == "inactive" && p.Status != PromotionStatus.Active && p.EndDate.Date >= DateTime.Today)) &&
         (promotionConditionFilter == "all" ||
-            (promotionConditionFilter == "invoice" && p.PromotionInvoice is not null && p.PromotionProducts.Count == 0 && !IsCustomerPromotion(p)) ||
-            (promotionConditionFilter == "customer" && IsCustomerPromotion(p)) ||
-            (promotionConditionFilter == "product" && p.PromotionInvoice is null && p.PromotionProducts.Count > 0) ||
-            (promotionConditionFilter == "both" && p.PromotionInvoice is not null && p.PromotionProducts.Count > 0)) &&
+            (promotionConditionFilter == "invoice" && (p.Vouchers.Any(v => !string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) && v.MinCustomerTotalSpent is not > 0) || (p.PromotionInvoice is not null && !IsCustomerPromotion(p))) && p.PromotionProducts.Count == 0) ||
+            (promotionConditionFilter == "customer" && (p.Vouchers.Any(v => string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) || v.MinCustomerTotalSpent is > 0) || IsCustomerPromotion(p))) ||
+            (promotionConditionFilter == "product" && p.Vouchers.Count == 0 && p.PromotionInvoice is null && p.PromotionProducts.Count > 0) ||
+            (promotionConditionFilter == "both" && (p.Vouchers.Count > 0 || p.PromotionInvoice is not null) && p.PromotionProducts.Count > 0)) &&
         (!promotionFromDate.HasValue || p.EndDate.Date >= promotionFromDate.Value.Date) &&
         (!promotionToDate.HasValue || p.StartDate.Date <= promotionToDate.Value.Date) &&
         (!promotionCurrentOnly || (p.StartDate.Date <= DateTime.Today && p.EndDate.Date >= DateTime.Today)) &&
         (!promotionExpiringOnly || (p.Status == PromotionStatus.Active && p.EndDate.Date >= DateTime.Today && p.EndDate.Date <= DateTime.Today.AddDays(7))) &&
         (!promotionMinimumDiscount.HasValue || GetDiscountPercent(p) >= promotionMinimumDiscount.Value) &&
         (string.IsNullOrWhiteSpace(promotionSearch) ||
-         $"{p.PromotionCode} {p.PromotionName} {p.Description}"
+         $"{p.PromotionCode} {p.PromotionName} {p.Description} {string.Join(" ", p.Vouchers.Select(v => $"{v.VoucherCode} {v.VoucherName}"))}"
              .Contains(promotionSearch.Trim(), StringComparison.OrdinalIgnoreCase)));
 
     private void ResetPromotionSearch()
@@ -1162,6 +1515,7 @@
         products = await InventoryManager.GetProductsAsync();
         categories = await InventoryManager.GetCategoriesAsync();
         usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+        usedVoucherIds = await PromotionManager.GetUsedVoucherIdsAsync();
         customerCompletedSpends = await DbContext.Orders
             .AsNoTracking()
             .Where(o => o.Status == OrderStatus.Completed)
@@ -1292,13 +1646,33 @@
             if (string.IsNullOrWhiteSpace(campaign.PromotionName))
                 campaign.PromotionName = campaign.PromotionCode;
 
-            var isCustomerVoucher = selectedPromoType == "customer";
-            useInvoiceCondition = selectedPromoType == "invoice" || isCustomerVoucher;
-            useProductCondition = selectedPromoType == "product";
+            var isProductOnly = selectedPromoType == "product";
+            useInvoiceCondition = !isProductOnly;
+            useProductCondition = isProductOnly;
 
-            decimal? fixedAmt = (useInvoiceCondition && invoiceDiscountType == "amount") ? invoiceDiscountAmount : null;
-            decimal pct = (useInvoiceCondition && invoiceDiscountType == "amount") ? 0 : invoicePercent;
-            decimal? customerMinSpent = isCustomerVoucher && minCustomerTotalSpent > 0 ? minCustomerTotalSpent : null;
+            List<PromotionVoucherRule>? voucherRules = null;
+            if (!isProductOnly)
+            {
+                voucherRules = draftVouchers.Select(d =>
+                {
+                    var isFixed = d.DiscountMode == "amount";
+                    var vType = d.VoucherCategory is "vip" or "free" ? PromotionType.Customer : PromotionType.Invoice;
+                    var minSpent = d.VoucherCategory == "vip" && d.MinCustomerTotalSpent > 0 ? d.MinCustomerTotalSpent : (decimal?)null;
+                    var code = string.IsNullOrWhiteSpace(d.VoucherCode) ? campaign.PromotionCode : d.VoucherCode.Trim().ToUpperInvariant();
+                    var name = string.IsNullOrWhiteSpace(d.VoucherName) ? campaign.PromotionName : d.VoucherName.Trim();
+                    return new PromotionVoucherRule(
+                        d.VoucherID,
+                        code,
+                        name,
+                        vType,
+                        d.MinOrderAmount,
+                        isFixed ? 0 : d.DiscountPercent,
+                        isFixed ? d.DiscountAmount : null,
+                        isFixed ? null : d.MaxDiscountAmount,
+                        minSpent,
+                        d.UsageLimit);
+                }).ToList();
+            }
 
             var productRules = useProductCondition
                 ? selectedProductIds.Select(id =>
@@ -1313,28 +1687,30 @@
                     campaign,
                     useInvoiceCondition,
                     useProductCondition,
-                    pct,
+                    invoicePercent,
                     minimum,
                     invoiceCap,
                     productRules,
                     editingHasUsed,
                     usageLimit,
-                    fixedAmt,
-                    isCustomerVoucher,
-                    customerMinSpent);
+                    null,
+                    false,
+                    null,
+                    voucherRules: voucherRules);
             else
                 await PromotionManager.SaveAsync(
                     campaign,
                     useInvoiceCondition,
                     useProductCondition,
-                    pct,
+                    invoicePercent,
                     minimum,
                     invoiceCap,
                     productRules,
                     usageLimit,
-                    fixedAmt,
-                    isCustomerVoucher,
-                    customerMinSpent);
+                    null,
+                    false,
+                    null,
+                    voucherRules: voucherRules);
 
             message = isEditing ? "Đã cập nhật chương trình khuyến mãi." : "Đã tạo chương trình khuyến mãi thành công.";
             saved = true;
@@ -1342,6 +1718,7 @@
             promotionFormOpen = false;
             campaigns = await PromotionManager.GetAsync();
             usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+            usedVoucherIds = await PromotionManager.GetUsedVoucherIdsAsync();
             selectedPromotion = campaigns.FirstOrDefault(p => p.PromotionID == selectedPromotion?.PromotionID) ?? campaigns.FirstOrDefault();
         }
         catch (Exception ex)
@@ -1377,20 +1754,69 @@
                 };
             }
 
-            useInvoiceCondition = promotion.PromotionInvoice is not null;
+            useInvoiceCondition = promotion.Vouchers.Count > 0 || promotion.PromotionInvoice is not null || promotion.PromotionOrderTier is not null;
             useProductCondition = promotion.PromotionProducts.Count > 0;
 
-            if (IsCustomerPromotion(promotion))
+            selectedPromoType = useProductCondition && !useInvoiceCondition ? "product" : "invoice";
+
+            draftVouchers = [];
+            if (promotion.Vouchers.Count > 0)
             {
-                selectedPromoType = "customer";
+                foreach (var v in promotion.Vouchers.OrderBy(x => x.VoucherID))
+                {
+                    draftVouchers.Add(new VoucherDraft
+                    {
+                        VoucherID = v.VoucherID,
+                        VoucherCode = v.VoucherCode,
+                        VoucherName = v.VoucherName,
+                        VoucherCategory = v.MinCustomerTotalSpent is > 0
+                            ? "vip"
+                            : string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) ? "free" : "invoice",
+                        DiscountMode = v.DiscountAmount is > 0 ? "amount" : "percent",
+                        DiscountPercent = v.DiscountPercent > 0 ? v.DiscountPercent : 10,
+                        DiscountAmount = v.DiscountAmount ?? 30000,
+                        MaxDiscountAmount = v.MaxDiscountAmount ?? 50000,
+                        MinOrderAmount = v.MinOrderAmount,
+                        MinCustomerTotalSpent = v.MinCustomerTotalSpent ?? 2000000,
+                        UsageLimit = v.UsageLimit
+                    });
+                }
             }
-            else if (useProductCondition && !useInvoiceCondition)
+            else if (promotion.PromotionInvoice is { } inv)
             {
-                selectedPromoType = "product";
+                draftVouchers.Add(new VoucherDraft
+                {
+                    VoucherCode = string.IsNullOrWhiteSpace(inv.VoucherCode) ? promotion.PromotionCode : inv.VoucherCode,
+                    VoucherName = promotion.PromotionName,
+                    VoucherCategory = inv.MinCustomerTotalSpent is > 0
+                        ? "vip"
+                        : IsCustomerPromotion(promotion) ? "free" : "invoice",
+                    DiscountMode = inv.DiscountAmount is > 0 ? "amount" : "percent",
+                    DiscountPercent = inv.DiscountPercent > 0 ? inv.DiscountPercent : 10,
+                    DiscountAmount = inv.DiscountAmount ?? 30000,
+                    MaxDiscountAmount = inv.MaxDiscountAmount ?? 50000,
+                    MinOrderAmount = inv.MinOrderAmount,
+                    MinCustomerTotalSpent = inv.MinCustomerTotalSpent ?? 2000000,
+                    UsageLimit = inv.UsageLimit
+                });
+            }
+            else if (promotion.PromotionOrderTier is { } tier)
+            {
+                draftVouchers.Add(new VoucherDraft
+                {
+                    VoucherCode = promotion.PromotionCode,
+                    VoucherName = promotion.PromotionName,
+                    VoucherCategory = "invoice",
+                    DiscountMode = tier.DiscountAmount is > 0 ? "amount" : "percent",
+                    DiscountPercent = tier.DiscountPercent > 0 ? tier.DiscountPercent : 10,
+                    DiscountAmount = tier.DiscountAmount ?? 30000,
+                    MaxDiscountAmount = tier.MaxDiscountAmount ?? 50000,
+                    MinOrderAmount = tier.MinOrderAmount
+                });
             }
             else
             {
-                selectedPromoType = "invoice";
+                draftVouchers.Add(new VoucherDraft());
             }
 
             if (promotion.PromotionInvoice is not null)
@@ -1399,13 +1825,11 @@
                 minCustomerTotalSpent = promotion.PromotionInvoice.MinCustomerTotalSpent ?? 0;
                 if (promotion.PromotionInvoice.DiscountAmount is > 0)
                 {
-                    invoiceDiscountType = "amount";
                     invoiceDiscountAmount = promotion.PromotionInvoice.DiscountAmount.Value;
                     invoicePercent = 10;
                 }
                 else
                 {
-                    invoiceDiscountType = "percent";
                     invoicePercent = promotion.PromotionInvoice.DiscountPercent;
                     invoiceDiscountAmount = 20000;
                 }
@@ -1416,7 +1840,6 @@
             {
                 usageLimit = null;
                 minCustomerTotalSpent = 2000000;
-                invoiceDiscountType = "percent";
                 invoicePercent = 10;
                 invoiceDiscountAmount = 20000;
                 minimum = 0;
@@ -1541,8 +1964,8 @@
         campaign = new();
         selectedProductIds.Clear();
         productDiscountConfigs.Clear();
+        draftVouchers = [new VoucherDraft()];
         selectedPromoType = "invoice";
-        invoiceDiscountType = "percent";
         invoicePercent = 10;
         invoiceDiscountAmount = 20000;
         minCustomerTotalSpent = 2000000;
@@ -1580,11 +2003,170 @@
         promotion.StartDate.Date <= DateTime.Today &&
         promotion.EndDate.Date >= DateTime.Today;
 
+    private void OpenAddVoucherModal(Promotion parent)
+    {
+        selectedPromotion = parent;
+        editingVoucherId = null;
+        editingVoucherHasUsed = false;
+        voucherCodeInput = string.Empty;
+        voucherNameInput = string.Empty;
+        voucherTypeInput = "Invoice";
+        voucherDiscountType = "percent";
+        voucherPercent = 10;
+        voucherDiscountAmount = 30000;
+        voucherMaxCap = 50000;
+        voucherMinOrder = 0;
+        voucherMinSpent = 0;
+        voucherUsageLimit = null;
+        voucherModalError = null;
+        voucherModalOpen = true;
+    }
+
+    private void OpenEditVoucherModal(PromotionVoucher voucher)
+    {
+        editingVoucherId = voucher.VoucherID;
+        editingVoucherHasUsed = usedVoucherIds.Contains(voucher.VoucherID);
+        voucherCodeInput = voucher.VoucherCode;
+        voucherNameInput = voucher.VoucherName;
+        voucherTypeInput = string.Equals(voucher.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase)
+            || voucher.MinCustomerTotalSpent is > 0
+            ? "Customer"
+            : "Invoice";
+        if (voucher.DiscountAmount is > 0)
+        {
+            voucherDiscountType = "amount";
+            voucherDiscountAmount = voucher.DiscountAmount.Value;
+            voucherPercent = 10;
+        }
+        else
+        {
+            voucherDiscountType = "percent";
+            voucherPercent = voucher.DiscountPercent > 0 ? voucher.DiscountPercent : 10;
+            voucherDiscountAmount = 30000;
+        }
+        voucherMaxCap = voucher.MaxDiscountAmount;
+        voucherMinOrder = voucher.MinOrderAmount;
+        voucherMinSpent = voucher.MinCustomerTotalSpent ?? 0;
+        voucherUsageLimit = voucher.UsageLimit;
+        voucherModalError = null;
+        voucherModalOpen = true;
+    }
+
+    private void CloseVoucherModal()
+    {
+        if (voucherSaving) return;
+        voucherModalOpen = false;
+        voucherModalError = null;
+    }
+
+    private async Task SaveVoucherModalAsync()
+    {
+        if (selectedPromotion is null || voucherSaving) return;
+        voucherSaving = true;
+        voucherModalError = null;
+        try
+        {
+            var isFixed = voucherDiscountType == "amount";
+            var rule = new PromotionVoucherRule(
+                editingVoucherId ?? 0,
+                voucherCodeInput,
+                string.IsNullOrWhiteSpace(voucherNameInput) ? voucherCodeInput : voucherNameInput,
+                voucherTypeInput,
+                voucherMinOrder,
+                isFixed ? 0 : voucherPercent,
+                isFixed ? voucherDiscountAmount : null,
+                isFixed ? null : voucherMaxCap,
+                voucherTypeInput == "Customer" && voucherMinSpent > 0 ? voucherMinSpent : null,
+                voucherUsageLimit);
+
+            var currentId = selectedPromotion.PromotionID;
+            if (editingVoucherId.HasValue)
+            {
+                await PromotionManager.UpdateVoucherAsync(rule);
+                message = $"Đã cập nhật voucher {rule.VoucherCode.Trim().ToUpperInvariant()}.";
+            }
+            else
+            {
+                await PromotionManager.AddVoucherAsync(currentId, rule);
+                message = $"Đã thêm voucher {rule.VoucherCode.Trim().ToUpperInvariant()} vào chương trình {selectedPromotion.PromotionCode}.";
+            }
+
+            saved = true;
+            voucherModalOpen = false;
+            campaigns = await PromotionManager.GetAsync();
+            usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+            usedVoucherIds = await PromotionManager.GetUsedVoucherIdsAsync();
+            selectedPromotion = campaigns.FirstOrDefault(p => p.PromotionID == currentId) ?? campaigns.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            voucherModalError = ex.Message;
+        }
+        finally
+        {
+            voucherSaving = false;
+        }
+    }
+
+    private async Task ToggleVoucherStatusAsync(PromotionVoucher voucher)
+    {
+        if (selectedPromotion is null) return;
+        try
+        {
+            var next = voucher.Status == PromotionStatus.Active ? PromotionStatus.Inactive : PromotionStatus.Active;
+            await PromotionManager.ToggleVoucherStatusAsync(voucher.VoucherID);
+            voucher.Status = next;
+            message = next == PromotionStatus.Active
+                ? $"Đã mở lại voucher {voucher.VoucherCode}."
+                : $"Đã tạm dừng voucher {voucher.VoucherCode}.";
+            saved = true;
+        }
+        catch (Exception ex)
+        {
+            message = $"Không thể cập nhật trạng thái voucher: {ex.Message}";
+            saved = false;
+        }
+    }
+
+    private async Task DeleteVoucherAsync(PromotionVoucher voucher)
+    {
+        if (selectedPromotion is null) return;
+        try
+        {
+            var currentId = selectedPromotion.PromotionID;
+            await PromotionManager.DeleteUnusedVoucherAsync(voucher.VoucherID);
+            campaigns = await PromotionManager.GetAsync();
+            usedPromotionIds = await PromotionManager.GetUsedPromotionIdsAsync();
+            usedVoucherIds = await PromotionManager.GetUsedVoucherIdsAsync();
+            selectedPromotion = campaigns.FirstOrDefault(p => p.PromotionID == currentId) ?? campaigns.FirstOrDefault();
+            message = $"Đã xóa voucher {voucher.VoucherCode}.";
+            saved = true;
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            saved = false;
+        }
+    }
+
     private static string GetConditionSummary(Promotion promotion)
     {
         var conditions = new List<string>();
-        if (promotion.PromotionInvoice is not null)
+        if (promotion.Vouchers.Count > 1)
+        {
+            conditions.Add($"{promotion.Vouchers.Count} voucher ({string.Join(", ", promotion.Vouchers.Select(v => v.VoucherCode))})");
+        }
+        else if (promotion.Vouchers.Count == 1)
+        {
+            var v = promotion.Vouchers.First();
+            conditions.Add(v.DiscountAmount is > 0
+                ? $"{v.VoucherCode}: Đơn từ {v.MinOrderAmount:N0} đ giảm {v.DiscountAmount.Value:N0} đ"
+                : $"{v.VoucherCode}: Đơn từ {v.MinOrderAmount:N0} đ giảm {v.DiscountPercent:0.##}%");
+        }
+        else if (promotion.PromotionInvoice is not null)
+        {
             conditions.Add($"Đơn từ {promotion.PromotionInvoice.MinOrderAmount:N0} đ giảm {promotion.PromotionInvoice.DiscountPercent:N0}%");
+        }
         if (promotion.PromotionProducts.Count > 0)
         {
             var productNames = string.Join(", ", promotion.PromotionProducts
@@ -1643,8 +2225,25 @@
 
     private static string GetPromotionTypeLabel(Promotion promotion)
     {
+        if (promotion.Vouchers.Count > 0)
+        {
+            var countSuffix = promotion.Vouchers.Count > 1 ? $" ({promotion.Vouchers.Count} voucher)" : string.Empty;
+            if (promotion.PromotionProducts.Count > 0)
+                return $"Hóa đơn & Món bánh{countSuffix}";
+
+            var hasInvoice = promotion.Vouchers.Any(v => !string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) && v.MinCustomerTotalSpent is not > 0);
+            var hasVip = promotion.Vouchers.Any(v => v.MinCustomerTotalSpent is > 0);
+            var hasFree = promotion.Vouchers.Any(v => string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase) && v.MinCustomerTotalSpent is not > 0);
+
+            if (hasInvoice && hasVip) return $"Theo hóa đơn & VIP{countSuffix}";
+            if (hasInvoice && hasFree) return $"Theo hóa đơn & Tự do{countSuffix}";
+            if (hasVip && hasFree) return $"Khách VIP & Tự do{countSuffix}";
+            if (hasVip) return $"Khách hàng VIP{countSuffix}";
+            if (hasFree) return $"Voucher tự do{countSuffix}";
+            return $"Theo tổng hóa đơn{countSuffix}";
+        }
         if (IsCustomerPromotion(promotion))
-            return promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0 ? "Voucher khách hàng" : "Voucher tự do";
+            return promotion.PromotionInvoice?.MinCustomerTotalSpent is > 0 ? "Voucher khách hàng VIP" : "Voucher tự do";
         if (promotion.PromotionInvoice is not null && promotion.PromotionProducts.Count > 0)
             return "Hóa đơn & Món bánh";
         if (promotion.PromotionInvoice is not null)
@@ -1652,7 +2251,7 @@
         if (promotion.PromotionOrderTier is not null)
             return "Theo ngưỡng hóa đơn";
         if (promotion.PromotionProducts.Count > 0)
-            return "Chương trình món bánh";
+            return "Theo món bánh";
         return "Điều kiện chung";
     }
 
@@ -1686,8 +2285,25 @@
         return "solar:tag-bold";
     }
 
+    private static (string Label, string Style) GetVoucherTypeBadge(PromotionVoucher v)
+    {
+        if (v.MinCustomerTotalSpent is > 0)
+            return ("Khách VIP", "background: #fef3c7; color: #b45309; border: 1px solid #fde68a;");
+        if (string.Equals(v.VoucherType, PromotionType.Customer, StringComparison.OrdinalIgnoreCase))
+            return ("Voucher tự do", "background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff;");
+        return ("Theo hóa đơn", "background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;");
+    }
+
     private static string GetDiscountMethodLabel(Promotion promotion)
     {
+        if (promotion.Vouchers.Count > 0)
+        {
+            var hasFixed = promotion.Vouchers.Any(v => v.DiscountAmount is > 0);
+            var hasPct = promotion.Vouchers.Any(v => v.DiscountAmount is not > 0 && v.DiscountPercent > 0);
+            if (hasFixed && hasPct) return "Giảm % & Tiền cố định";
+            if (hasFixed) return "Giảm tiền cố định";
+            if (hasPct) return "Giảm theo %";
+        }
         if (promotion.PromotionInvoice is { } inv)
             return inv.DiscountAmount is > 0 ? "Giảm tiền cố định" : "Giảm theo %";
         if (promotion.PromotionOrderTier is { } tier)
@@ -1703,6 +2319,25 @@
 
     private static string GetDiscountHeadline(Promotion promotion)
     {
+        if (promotion.Vouchers.Count > 1)
+        {
+            var maxPct = promotion.Vouchers.Where(v => v.DiscountAmount is null).Select(v => v.DiscountPercent).DefaultIfEmpty(0).Max();
+            var maxAmt = promotion.Vouchers.Where(v => v.DiscountAmount is > 0).Select(v => v.DiscountAmount!.Value).DefaultIfEmpty(0).Max();
+            if (maxPct > 0 && maxAmt > 0)
+                return $"{promotion.Vouchers.Count} VOUCHER · GIẢM TỚI {maxPct:0.##}% / {maxAmt:N0} đ";
+            if (maxPct > 0)
+                return $"{promotion.Vouchers.Count} VOUCHER · GIẢM TỚI {maxPct:0.##}%";
+            if (maxAmt > 0)
+                return $"{promotion.Vouchers.Count} VOUCHER · GIẢM TỚI {maxAmt:N0} đ";
+            return $"{promotion.Vouchers.Count} VOUCHER ƯU ĐÃI";
+        }
+        if (promotion.Vouchers.Count == 1)
+        {
+            var v = promotion.Vouchers.First();
+            return v.DiscountAmount is > 0
+                ? $"GIẢM {v.DiscountAmount.Value:N0} đ"
+                : $"GIẢM {v.DiscountPercent:0.##}%";
+        }
         if (promotion.PromotionInvoice is { } inv)
             return inv.DiscountAmount is > 0
                 ? $"GIẢM {inv.DiscountAmount.Value:N0} đ"
@@ -1727,6 +2362,13 @@
     private static string GetDiscountSubline(Promotion promotion)
     {
         var parts = new List<string>();
+        if (promotion.Vouchers.Count > 1)
+        {
+            parts.Add($"Gồm {promotion.Vouchers.Count} mã: {string.Join(", ", promotion.Vouchers.Take(4).Select(v => v.VoucherCode))}");
+            var activeCount = promotion.Vouchers.Count(v => v.Status == PromotionStatus.Active);
+            parts.Add($"{activeCount} mã đang mở");
+            return string.Join(" · ", parts);
+        }
         if (promotion.PromotionInvoice is { } inv)
         {
             if (IsCustomerPromotion(promotion))
@@ -1822,12 +2464,23 @@
 
     private static SampleInvoiceCalc? GetSampleInvoiceCalculation(Promotion promotion)
     {
+        if (promotion.Vouchers.Count > 1)
+            return null;
+
         decimal minAmount;
         decimal percent;
         decimal? fixedAmount;
         decimal? maxCap;
 
-        if (promotion.PromotionInvoice is { } inv)
+        if (promotion.Vouchers.Count == 1)
+        {
+            var v = promotion.Vouchers.First();
+            minAmount = v.MinOrderAmount;
+            percent = v.DiscountPercent;
+            fixedAmount = v.DiscountAmount;
+            maxCap = v.MaxDiscountAmount;
+        }
+        else if (promotion.PromotionInvoice is { } inv)
         {
             minAmount = inv.MinOrderAmount;
             percent = inv.DiscountPercent;
@@ -1866,10 +2519,13 @@
 
     private static decimal GetDiscountPercent(Promotion promotion)
     {
+        var voucherDiscount = promotion.Vouchers.Count > 0
+            ? promotion.Vouchers.Max(v => v.DiscountPercent)
+            : 0;
         var invoiceDiscount = promotion.PromotionInvoice?.DiscountPercent ?? 0;
         var productDiscount = promotion.PromotionProducts.Count > 0
             ? promotion.PromotionProducts.Max(item => item.DiscountPercent)
             : 0;
-        return Math.Max(invoiceDiscount, productDiscount);
+        return Math.Max(voucherDiscount, Math.Max(invoiceDiscount, productDiscount));
     }
 }

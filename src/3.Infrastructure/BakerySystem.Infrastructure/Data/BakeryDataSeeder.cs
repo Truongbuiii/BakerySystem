@@ -338,6 +338,109 @@ public static class BakeryDataSeeder
 
                 ALTER TABLE [Account] ADD CONSTRAINT [CK_Account_Role]
                     CHECK ([Role] IN ('Admin', 'Employee', 'Customer'));
+
+                -- 9. Bảng PromotionVoucher (1 Chương trình khuyến mãi có nhiều Voucher con) & cột Orders.VoucherID
+                IF OBJECT_ID(N'[PromotionVoucher]', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [PromotionVoucher] (
+                        [VoucherID] int IDENTITY(1,1) NOT NULL,
+                        [PromotionID] int NOT NULL,
+                        [VoucherCode] varchar(50) NOT NULL,
+                        [VoucherName] nvarchar(200) NOT NULL,
+                        [VoucherType] varchar(30) NOT NULL CONSTRAINT [DF_PromotionVoucher_VoucherType] DEFAULT 'Invoice',
+                        [MinOrderAmount] decimal(18,2) NOT NULL CONSTRAINT [DF_PromotionVoucher_MinOrderAmount] DEFAULT 0,
+                        [DiscountPercent] decimal(5,2) NOT NULL CONSTRAINT [DF_PromotionVoucher_DiscountPercent] DEFAULT 0,
+                        [DiscountAmount] decimal(18,2) NULL,
+                        [MaxDiscountAmount] decimal(18,2) NULL,
+                        [MinCustomerTotalSpent] decimal(18,2) NULL,
+                        [UsageLimit] int NULL,
+                        [UsedCount] int NOT NULL CONSTRAINT [DF_PromotionVoucher_UsedCount] DEFAULT 0,
+                        [Status] varchar(20) NOT NULL CONSTRAINT [DF_PromotionVoucher_Status] DEFAULT 'Active',
+                        CONSTRAINT [PK_PromotionVoucher] PRIMARY KEY ([VoucherID]),
+                        CONSTRAINT [UQ_PromotionVoucher_VoucherCode] UNIQUE ([VoucherCode]),
+                        CONSTRAINT [FK_PromotionVoucher_Promotion_PromotionID] FOREIGN KEY ([PromotionID]) REFERENCES [Promotion] ([PromotionID]) ON DELETE CASCADE
+                    );
+                END;
+
+                IF COL_LENGTH(N'[Orders]', N'VoucherID') IS NULL
+                BEGIN
+                    ALTER TABLE [Orders] ADD [VoucherID] int NULL;
+                END;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE [name] = N'FK_Orders_PromotionVoucher_VoucherID')
+                BEGIN
+                    ALTER TABLE [Orders]
+                    ADD CONSTRAINT [FK_Orders_PromotionVoucher_VoucherID]
+                    FOREIGN KEY ([VoucherID]) REFERENCES [PromotionVoucher] ([VoucherID]) ON DELETE NO ACTION;
+                END;
+
+                -- Di trú tự động các dữ liệu PromotionInvoice cũ sang PromotionVoucher (không mất dữ liệu cũ)
+                IF OBJECT_ID(N'[PromotionInvoice]', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO [PromotionVoucher] (
+                        [PromotionID], [VoucherCode], [VoucherName], [VoucherType],
+                        [MinOrderAmount], [DiscountPercent], [DiscountAmount], [MaxDiscountAmount],
+                        [MinCustomerTotalSpent], [UsageLimit], [UsedCount], [Status]
+                    )
+                    SELECT
+                        pi.[PromotionID],
+                        COALESCE(NULLIF(LTRIM(RTRIM(pi.[VoucherCode])), ''), p.[PromotionCode]),
+                        p.[PromotionName],
+                        CASE WHEN p.[PromotionType] = 'Customer' OR ISNULL(pi.[MinCustomerTotalSpent], 0) > 0 THEN 'Customer' ELSE 'Invoice' END,
+                        pi.[MinOrderAmount],
+                        pi.[DiscountPercent],
+                        pi.[DiscountAmount],
+                        pi.[MaxDiscountAmount],
+                        pi.[MinCustomerTotalSpent],
+                        pi.[UsageLimit],
+                        pi.[UsedCount],
+                        CASE WHEN p.[Status] = 'Active' THEN 'Active' ELSE 'Inactive' END
+                    FROM [PromotionInvoice] pi
+                    INNER JOIN [Promotion] p ON p.[PromotionID] = pi.[PromotionID]
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM [PromotionVoucher] pv
+                        WHERE pv.[PromotionID] = pi.[PromotionID]
+                           OR pv.[VoucherCode] = COALESCE(NULLIF(LTRIM(RTRIM(pi.[VoucherCode])), ''), p.[PromotionCode])
+                    );
+
+                    -- Gán Orders.VoucherID cho các đơn cũ đã dùng PromotionInvoice
+                    UPDATE o
+                    SET o.[VoucherID] = pv.[VoucherID]
+                    FROM [Orders] o
+                    INNER JOIN [PromotionVoucher] pv ON pv.[PromotionID] = o.[PromotionID]
+                    WHERE o.[VoucherID] IS NULL
+                      AND o.[PromotionID] IS NOT NULL;
+                END;
+
+                -- Di trú tự động các dữ liệu PromotionOrderTier cũ (TIER300K, TIER500K, TIER800K...) sang PromotionVoucher
+                IF OBJECT_ID(N'[PromotionOrderTier]', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO [PromotionVoucher] (
+                        [PromotionID], [VoucherCode], [VoucherName], [VoucherType],
+                        [MinOrderAmount], [DiscountPercent], [DiscountAmount], [MaxDiscountAmount],
+                        [MinCustomerTotalSpent], [UsageLimit], [UsedCount], [Status]
+                    )
+                    SELECT
+                        pt.[PromotionID],
+                        p.[PromotionCode],
+                        p.[PromotionName],
+                        'Invoice',
+                        pt.[MinOrderAmount],
+                        pt.[DiscountPercent],
+                        pt.[DiscountAmount],
+                        pt.[MaxDiscountAmount],
+                        NULL,
+                        NULL,
+                        0,
+                        CASE WHEN p.[Status] = 'Active' THEN 'Active' ELSE 'Inactive' END
+                    FROM [PromotionOrderTier] pt
+                    INNER JOIN [Promotion] p ON p.[PromotionID] = pt.[PromotionID]
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM [PromotionVoucher] pv
+                        WHERE pv.[PromotionID] = pt.[PromotionID]
+                           OR pv.[VoucherCode] = p.[PromotionCode]
+                    );
+                END;
             ");
         }
         catch { }
@@ -1901,6 +2004,149 @@ public static class BakeryDataSeeder
                 context.Orders.AddRange(ordersToAdd);
                 await context.SaveChangesAsync();
             }
+        }
+
+        // 10. Seed mẫu Chương trình khuyến mãi nhiều Voucher (1-N) để minh họa trực quan
+        if (!await context.Promotions.AnyAsync(p => p.PromotionCode == "NOEL2026"))
+        {
+            var multiPromo = new Promotion
+            {
+                PromotionCode = "NOEL2026",
+                PromotionName = "Siêu Sale Lễ Hội & Năm Mới 2026",
+                PromotionType = PromotionType.Invoice,
+                StartDate = DateTime.Today.AddDays(-5),
+                EndDate = DateTime.Today.AddDays(45),
+                Description = "Chương trình ưu đãi lễ hội gồm nhiều mức voucher cho đơn vừa, đơn lớn và khách hàng VIP",
+                Status = PromotionStatus.Active
+            };
+            context.Promotions.Add(multiPromo);
+            await context.SaveChangesAsync();
+
+            var sampleVouchers = new List<PromotionVoucher>
+            {
+                new()
+                {
+                    PromotionID = multiPromo.PromotionID,
+                    VoucherCode = "NOEL10",
+                    VoucherName = "Giảm 10% đơn từ 150K",
+                    VoucherType = PromotionType.Invoice,
+                    MinOrderAmount = 150000m,
+                    DiscountPercent = 10m,
+                    MaxDiscountAmount = 35000m,
+                    UsageLimit = 100,
+                    UsedCount = 0,
+                    Status = PromotionStatus.Active
+                },
+                new()
+                {
+                    PromotionID = multiPromo.PromotionID,
+                    VoucherCode = "NOEL50K",
+                    VoucherName = "Giảm thẳng 50K đơn từ 400K",
+                    VoucherType = PromotionType.Invoice,
+                    MinOrderAmount = 400000m,
+                    DiscountPercent = 0m,
+                    DiscountAmount = 50000m,
+                    UsageLimit = 50,
+                    UsedCount = 0,
+                    Status = PromotionStatus.Active
+                },
+                new()
+                {
+                    PromotionID = multiPromo.PromotionID,
+                    VoucherCode = "NOELVIP",
+                    VoucherName = "Ưu đãi VIP giảm 20% (chi tiêu từ 2 triệu)",
+                    VoucherType = PromotionType.Customer,
+                    MinOrderAmount = 250000m,
+                    DiscountPercent = 20m,
+                    MaxDiscountAmount = 150000m,
+                    MinCustomerTotalSpent = 2000000m,
+                    UsageLimit = 30,
+                    UsedCount = 0,
+                    Status = PromotionStatus.Active
+                }
+            };
+
+            foreach (var v in sampleVouchers)
+            {
+                if (!await context.PromotionVouchers.AnyAsync(x => x.VoucherCode == v.VoucherCode))
+                {
+                    context.PromotionVouchers.Add(v);
+                }
+            }
+            await context.SaveChangesAsync();
+        }
+
+        // 10.2 Seed thêm 1 chiến dịch mẫu nhiều Voucher thứ 2 (BIRTHDAY2026: Voucher hóa đơn + Voucher tự do)
+        if (!await context.Promotions.AnyAsync(p => p.PromotionCode == "BIRTHDAY2026"))
+        {
+            var bdayPromo = new Promotion
+            {
+                PromotionCode = "BIRTHDAY2026",
+                PromotionName = "Tuần Lễ Sinh Nhật Tiệm Bánh",
+                PromotionType = PromotionType.Invoice,
+                StartDate = DateTime.Today.AddDays(-2),
+                EndDate = DateTime.Today.AddDays(30),
+                Description = "Chiến dịch sinh nhật với 2 loại voucher: giảm % theo hóa đơn và voucher tự do giảm tiền mặt",
+                Status = PromotionStatus.Inactive
+            };
+            context.Promotions.Add(bdayPromo);
+            await context.SaveChangesAsync();
+
+            var bdayVouchers = new List<PromotionVoucher>
+            {
+                new()
+                {
+                    PromotionID = bdayPromo.PromotionID,
+                    VoucherCode = "BDAY15",
+                    VoucherName = "Giảm 15% đơn từ 200K",
+                    VoucherType = PromotionType.Invoice,
+                    MinOrderAmount = 200000m,
+                    DiscountPercent = 15m,
+                    MaxDiscountAmount = 60000m,
+                    UsageLimit = 120,
+                    UsedCount = 0,
+                    Status = PromotionStatus.Active
+                },
+                new()
+                {
+                    PromotionID = bdayPromo.PromotionID,
+                    VoucherCode = "BDAY25K",
+                    VoucherName = "Voucher tự do giảm thẳng 25K",
+                    VoucherType = PromotionType.Customer,
+                    MinOrderAmount = 120000m,
+                    DiscountPercent = 0m,
+                    DiscountAmount = 25000m,
+                    MinCustomerTotalSpent = null,
+                    UsageLimit = 200,
+                    UsedCount = 0,
+                    Status = PromotionStatus.Active
+                }
+            };
+
+            foreach (var v in bdayVouchers)
+            {
+                if (!await context.PromotionVouchers.AnyAsync(x => x.VoucherCode == v.VoucherCode))
+                {
+                    context.PromotionVouchers.Add(v);
+                }
+            }
+            await context.SaveChangesAsync();
+        }
+
+        // 10.3 Đảm bảo số chương trình đang hoạt động cùng lúc không vượt quá giới hạn hệ thống (tối đa 2)
+        var todayDate = DateTime.Today;
+        var currentlyActivePromos = await context.Promotions
+            .Where(p => p.Status == PromotionStatus.Active && p.StartDate <= todayDate && p.EndDate >= todayDate)
+            .OrderByDescending(p => p.PromotionCode == "NOEL2026")
+            .ThenByDescending(p => p.StartDate)
+            .ToListAsync();
+        if (currentlyActivePromos.Count > 2)
+        {
+            foreach (var extra in currentlyActivePromos.Skip(2))
+            {
+                extra.Status = PromotionStatus.Inactive;
+            }
+            await context.SaveChangesAsync();
         }
     }
 }

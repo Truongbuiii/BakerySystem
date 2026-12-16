@@ -171,17 +171,18 @@ public static class MobileApiEndpoints
             var promotions = await db.Promotions
                 .AsNoTracking()
                 .Include(p => p.PromotionInvoice)
+                .Include(p => p.Vouchers)
                 .Include(p => p.PromotionProducts)
                     .ThenInclude(pp => pp.Product)
                 .Where(p => p.Status == PromotionStatus.Active
                     && p.StartDate <= today
                     && p.EndDate >= today
-                    && (p.PromotionInvoice == null
-                        || p.PromotionInvoice.UsageLimit == null
-                        || p.PromotionInvoice.UsedCount < p.PromotionInvoice.UsageLimit))
-                .OrderByDescending(p => p.PromotionInvoice != null
-                    ? (p.PromotionInvoice.DiscountAmount ?? p.PromotionInvoice.DiscountPercent)
-                    : 0)
+                    && (p.Vouchers.Any(v => v.Status == PromotionStatus.Active && (v.UsageLimit == null || v.UsedCount < v.UsageLimit))
+                        || p.PromotionProducts.Any()
+                        || (p.PromotionInvoice != null
+                            && (p.PromotionInvoice.UsageLimit == null
+                                || p.PromotionInvoice.UsedCount < p.PromotionInvoice.UsageLimit))))
+                .OrderByDescending(p => p.StartDate)
                 .ToListAsync(ct);
             return Results.Ok(promotions);
         })
@@ -193,18 +194,25 @@ public static class MobileApiEndpoints
             IBakeryDbContext db,
             CancellationToken ct) =>
         {
+            var normalized = code.Trim().ToUpper();
+            var today = DateTime.Today;
             var promotion = await db.Promotions
                 .AsNoTracking()
                 .Include(p => p.PromotionInvoice)
+                .Include(p => p.Vouchers)
                 .Include(p => p.PromotionProducts)
                     .ThenInclude(pp => pp.Product)
-                .FirstOrDefaultAsync(p => p.PromotionCode.ToUpper() == code.Trim().ToUpper()
-                    && p.Status == PromotionStatus.Active
-                    && p.StartDate <= DateTime.Today
-                    && p.EndDate >= DateTime.Today
-                    && (p.PromotionInvoice == null
-                        || p.PromotionInvoice.UsageLimit == null
-                        || p.PromotionInvoice.UsedCount < p.PromotionInvoice.UsageLimit), ct);
+                .FirstOrDefaultAsync(p => p.Status == PromotionStatus.Active
+                    && p.StartDate <= today
+                    && p.EndDate >= today
+                    && (p.Vouchers.Any(v => v.Status == PromotionStatus.Active
+                            && v.VoucherCode.ToUpper() == normalized
+                            && (v.UsageLimit == null || v.UsedCount < v.UsageLimit))
+                        || (p.PromotionCode.ToUpper() == normalized
+                            && (p.PromotionProducts.Any()
+                                || (p.PromotionInvoice != null
+                                    && (p.PromotionInvoice.UsageLimit == null
+                                        || p.PromotionInvoice.UsedCount < p.PromotionInvoice.UsageLimit))))), ct);
             return promotion is null ? Results.NotFound() : Results.Ok(promotion);
         })
         .AllowAnonymous()
@@ -294,79 +302,135 @@ public static class MobileApiEndpoints
 
             decimal discountAmount = 0;
             Promotion? promotion = null;
-            if (request.PromotionId.HasValue)
+            PromotionVoucher? appliedVoucher = null;
+            if (request.PromotionId.HasValue || request.VoucherId.HasValue)
             {
                 var today = DateTime.Today;
-                promotion = await db.Promotions
-                    .Include(p => p.PromotionInvoice)
-                    .Include(p => p.PromotionProducts)
-                    .FirstOrDefaultAsync(p => p.PromotionID == request.PromotionId.Value
-                        && p.Status == PromotionStatus.Active
-                        && p.StartDate <= today
-                        && p.EndDate >= today, ct);
+                if (request.VoucherId.HasValue)
+                {
+                    appliedVoucher = await db.PromotionVouchers
+                        .Include(v => v.Promotion)
+                            .ThenInclude(p => p.PromotionProducts)
+                        .FirstOrDefaultAsync(v => v.VoucherID == request.VoucherId.Value
+                            && v.Status == PromotionStatus.Active
+                            && v.Promotion.Status == PromotionStatus.Active
+                            && v.Promotion.StartDate <= today
+                            && v.Promotion.EndDate >= today, ct);
 
-                var linkedPromotionOrderCount = promotion is null
-                    ? 0
-                    : await db.Orders.CountAsync(
-                        order => order.PromotionID == promotion.PromotionID
+                    if (appliedVoucher is null)
+                        return Results.BadRequest("Voucher is inactive, expired, or no longer available.");
+
+                    promotion = appliedVoucher.Promotion;
+                    var voucherUsedCount = await db.Orders.CountAsync(
+                        order => order.VoucherID == appliedVoucher.VoucherID
                             && order.Status != OrderStatus.Cancelled, ct);
+                    if (appliedVoucher.UsageLimit.HasValue && voucherUsedCount >= appliedVoucher.UsageLimit.Value)
+                        return Results.BadRequest("Voucher has reached its usage limit.");
 
-                if (promotion is null
-                    || promotion.PromotionInvoice is { UsageLimit: not null } invoice
-                        && linkedPromotionOrderCount >= invoice.UsageLimit)
-                    return Results.BadRequest("Promotion is inactive, expired, or no longer available.");
-
-                if (promotion.PromotionInvoice is { MinCustomerTotalSpent: > 0 } customerCondition)
-                {
-                    var customerTotalSpent = await db.Orders.AsNoTracking()
-                        .Where(o => o.CustomerID == authCustomerId && o.Status == OrderStatus.Completed)
-                        .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
-                    if (customerTotalSpent < customerCondition.MinCustomerTotalSpent.Value)
+                    if (appliedVoucher.MinCustomerTotalSpent is > 0)
                     {
-                        return Results.BadRequest(
-                            $"Mã {promotion.PromotionCode} chỉ áp dụng cho khách hàng có tổng chi tiêu hoàn tất từ {customerCondition.MinCustomerTotalSpent.Value:N0} đ (hiện tại: {customerTotalSpent:N0} đ).");
+                        var customerTotalSpent = await db.Orders.AsNoTracking()
+                            .Where(o => o.CustomerID == authCustomerId && o.Status == OrderStatus.Completed)
+                            .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
+                        if (customerTotalSpent < appliedVoucher.MinCustomerTotalSpent.Value)
+                        {
+                            return Results.BadRequest(
+                                $"Mã {appliedVoucher.VoucherCode} chỉ áp dụng cho khách hàng có tổng chi tiêu hoàn tất từ {appliedVoucher.MinCustomerTotalSpent.Value:N0} đ (hiện tại: {customerTotalSpent:N0} đ).");
+                        }
+                    }
+
+                    if (totalAmount >= appliedVoucher.MinOrderAmount)
+                    {
+                        decimal vDiscount;
+                        if (appliedVoucher.DiscountAmount is > 0)
+                        {
+                            vDiscount = appliedVoucher.DiscountAmount.Value;
+                        }
+                        else
+                        {
+                            vDiscount = totalAmount * appliedVoucher.DiscountPercent / 100m;
+                            if (appliedVoucher.MaxDiscountAmount is > 0)
+                                vDiscount = Math.Min(vDiscount, appliedVoucher.MaxDiscountAmount.Value);
+                        }
+                        discountAmount += vDiscount;
+                    }
+                }
+                else if (request.PromotionId.HasValue)
+                {
+                    promotion = await db.Promotions
+                        .Include(p => p.PromotionInvoice)
+                        .Include(p => p.PromotionProducts)
+                        .FirstOrDefaultAsync(p => p.PromotionID == request.PromotionId.Value
+                            && p.Status == PromotionStatus.Active
+                            && p.StartDate <= today
+                            && p.EndDate >= today, ct);
+
+                    var linkedPromotionOrderCount = promotion is null
+                        ? 0
+                        : await db.Orders.CountAsync(
+                            order => order.PromotionID == promotion.PromotionID
+                                && order.Status != OrderStatus.Cancelled, ct);
+
+                    if (promotion is null
+                        || promotion.PromotionInvoice is { UsageLimit: not null } invoice
+                            && linkedPromotionOrderCount >= invoice.UsageLimit)
+                        return Results.BadRequest("Promotion is inactive, expired, or no longer available.");
+
+                    if (promotion.PromotionInvoice is { MinCustomerTotalSpent: > 0 } customerCondition)
+                    {
+                        var customerTotalSpent = await db.Orders.AsNoTracking()
+                            .Where(o => o.CustomerID == authCustomerId && o.Status == OrderStatus.Completed)
+                            .SumAsync(o => (decimal?)o.FinalAmount, ct) ?? 0m;
+                        if (customerTotalSpent < customerCondition.MinCustomerTotalSpent.Value)
+                        {
+                            return Results.BadRequest(
+                                $"Mã {promotion.PromotionCode} chỉ áp dụng cho khách hàng có tổng chi tiêu hoàn tất từ {customerCondition.MinCustomerTotalSpent.Value:N0} đ (hiện tại: {customerTotalSpent:N0} đ).");
+                        }
+                    }
+
+                    if (promotion.PromotionInvoice is { } invoiceCondition
+                        && totalAmount >= invoiceCondition.MinOrderAmount)
+                    {
+                        decimal invoiceDiscount;
+                        if (invoiceCondition.DiscountAmount is > 0)
+                        {
+                            invoiceDiscount = invoiceCondition.DiscountAmount.Value;
+                        }
+                        else
+                        {
+                            invoiceDiscount = totalAmount * invoiceCondition.DiscountPercent / 100m;
+                            if (invoiceCondition.MaxDiscountAmount is > 0)
+                                invoiceDiscount = Math.Min(invoiceDiscount, invoiceCondition.MaxDiscountAmount.Value);
+                        }
+                        discountAmount += invoiceDiscount;
                     }
                 }
 
-                if (promotion.PromotionInvoice is { } invoiceCondition
-                    && totalAmount >= invoiceCondition.MinOrderAmount)
+                if (promotion is not null && promotion.PromotionProducts.Count > 0)
                 {
-                    decimal invoiceDiscount;
-                    if (invoiceCondition.DiscountAmount is > 0)
+                    foreach (var line in orderLines)
                     {
-                        invoiceDiscount = invoiceCondition.DiscountAmount.Value;
-                    }
-                    else
-                    {
-                        invoiceDiscount = totalAmount * invoiceCondition.DiscountPercent / 100m;
-                        if (invoiceCondition.MaxDiscountAmount is > 0)
-                            invoiceDiscount = Math.Min(invoiceDiscount, invoiceCondition.MaxDiscountAmount.Value);
-                    }
-                    discountAmount += invoiceDiscount;
-                }
+                        var productCondition = promotion.PromotionProducts
+                            .FirstOrDefault(condition => condition.ProductID == line.ProductID);
+                        if (productCondition is null)
+                            continue;
 
-                foreach (var line in orderLines)
-                {
-                    var productCondition = promotion.PromotionProducts
-                        .FirstOrDefault(condition => condition.ProductID == line.ProductID);
-                    if (productCondition is null)
-                        continue;
+                        decimal productDiscount;
+                        if (productCondition.DiscountAmount is > 0)
+                        {
+                            productDiscount = productCondition.DiscountAmount.Value * line.Quantity;
+                        }
+                        else
+                        {
+                            productDiscount = line.SubTotal * productCondition.DiscountPercent / 100m;
+                            if (productCondition.MaxDiscountAmount is > 0)
+                                productDiscount = Math.Min(productDiscount, productCondition.MaxDiscountAmount.Value);
+                        }
 
-                    decimal productDiscount;
-                    if (productCondition.DiscountAmount is > 0)
-                    {
-                        productDiscount = productCondition.DiscountAmount.Value * line.Quantity;
+                        var cappedLineDiscount = Math.Min(line.SubTotal, Math.Round(productDiscount, 0, MidpointRounding.AwayFromZero));
+                        line.DiscountAmount = cappedLineDiscount;
+                        discountAmount += cappedLineDiscount;
                     }
-                    else
-                    {
-                        productDiscount = line.SubTotal * productCondition.DiscountPercent / 100m;
-                        if (productCondition.MaxDiscountAmount is > 0)
-                            productDiscount = Math.Min(productDiscount, productCondition.MaxDiscountAmount.Value);
-                    }
-
-                    var cappedLineDiscount = Math.Min(line.SubTotal, Math.Round(productDiscount, 0, MidpointRounding.AwayFromZero));
-                    line.DiscountAmount = cappedLineDiscount;
-                    discountAmount += cappedLineDiscount;
                 }
 
                 if (discountAmount <= 0)
@@ -390,11 +454,20 @@ public static class MobileApiEndpoints
                     ? PaymentStatus.Unpaid
                     : PaymentStatus.Paid,
                 Status = OrderStatus.Pending,
-                PromotionID = promotion?.PromotionID
+                PromotionID = promotion?.PromotionID,
+                VoucherID = appliedVoucher?.VoucherID
             };
 
             foreach (var orderLine in orderLines)
                 order.OrderDetails.Add(orderLine);
+
+            if (appliedVoucher is not null)
+            {
+                var linkedVoucherOrderCount = await db.Orders.CountAsync(
+                    o => o.VoucherID == appliedVoucher.VoucherID
+                        && o.Status != OrderStatus.Cancelled, ct);
+                appliedVoucher.UsedCount = linkedVoucherOrderCount + 1;
+            }
 
             if (promotion?.PromotionInvoice is { } usedInvoice)
             {
@@ -436,6 +509,19 @@ public static class MobileApiEndpoints
                 return Results.BadRequest("Only pending orders can be cancelled.");
 
             order.Status = OrderStatus.Cancelled;
+
+            if (order.VoucherID.HasValue)
+            {
+                var voucher = await db.PromotionVouchers.FirstOrDefaultAsync(
+                    v => v.VoucherID == order.VoucherID.Value, ct);
+                if (voucher is not null)
+                {
+                    voucher.UsedCount = await db.Orders.CountAsync(
+                        o => o.VoucherID == order.VoucherID.Value
+                            && o.OrderID != order.OrderID
+                            && o.Status != OrderStatus.Cancelled, ct);
+                }
+            }
 
             if (order.PromotionID.HasValue)
             {

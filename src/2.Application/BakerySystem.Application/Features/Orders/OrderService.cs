@@ -121,6 +121,19 @@ public sealed class OrderService(IBakeryDbContext db)
             ? $"Lý do từ chối/hủy: {reason}"
             : $"{order.Note}\nLý do từ chối/hủy: {reason}";
 
+        if (order.VoucherID.HasValue)
+        {
+            var voucher = await db.PromotionVouchers.FirstOrDefaultAsync(
+                v => v.VoucherID == order.VoucherID.Value, ct);
+            if (voucher is not null)
+            {
+                voucher.UsedCount = await db.Orders.CountAsync(
+                    o => o.VoucherID == order.VoucherID.Value
+                        && o.OrderID != order.OrderID
+                        && o.Status != OrderStatus.Cancelled, ct);
+            }
+        }
+
         if (order.PromotionID.HasValue)
         {
             var promoInvoice = await db.PromotionInvoices.FirstOrDefaultAsync(

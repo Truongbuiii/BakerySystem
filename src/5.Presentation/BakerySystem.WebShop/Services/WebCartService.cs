@@ -30,6 +30,8 @@ public sealed class WebCartService
     public string AppliedVoucherCode { get; private set; } = string.Empty;
     public int? AppliedPromotionId { get; private set; }
     public Promotion? AppliedPromotion { get; private set; }
+    public int? AppliedVoucherId { get; private set; }
+    public PromotionVoucher? AppliedVoucher { get; private set; }
     public decimal DiscountPercent { get; private set; }
     public decimal? FixedDiscountAmount { get; private set; }
     public decimal MaxDiscountAmount { get; private set; }
@@ -38,32 +40,59 @@ public sealed class WebCartService
     public int TotalItemsCount => Items.Sum(i => i.Quantity);
     public decimal SubTotalAmount => Items.Sum(i => i.SubTotal);
 
-    public decimal RemainingForVoucher =>
-        AppliedPromotion?.PromotionInvoice is { } inv && SubTotalAmount < inv.MinOrderAmount
-            ? inv.MinOrderAmount - SubTotalAmount
-            : 0m;
+    public decimal RemainingForVoucher
+    {
+        get
+        {
+            if (AppliedVoucher is { } v && SubTotalAmount < v.MinOrderAmount)
+                return v.MinOrderAmount - SubTotalAmount;
+            if (AppliedVoucher is null && AppliedPromotion?.PromotionInvoice is { } inv && SubTotalAmount < inv.MinOrderAmount)
+                return inv.MinOrderAmount - SubTotalAmount;
+            return 0m;
+        }
+    }
 
     public decimal InvoiceDiscountAmount
     {
         get
         {
+            if (AppliedVoucher is { } v)
+            {
+                if (SubTotalAmount < v.MinOrderAmount)
+                    return 0m;
+
+                decimal discount;
+                if (v.DiscountAmount is > 0)
+                {
+                    discount = v.DiscountAmount.Value;
+                }
+                else
+                {
+                    discount = SubTotalAmount * (v.DiscountPercent / 100m);
+                    if (v.MaxDiscountAmount is > 0)
+                        discount = Math.Min(discount, v.MaxDiscountAmount.Value);
+                }
+
+                return Math.Min(SubTotalAmount, Math.Round(discount, 0));
+            }
+
             var inv = AppliedPromotion?.PromotionInvoice;
             if (inv is null || SubTotalAmount < inv.MinOrderAmount)
                 return 0m;
 
-            decimal discount;
+            decimal legacyDiscount;
             if (inv.DiscountAmount is > 0)
             {
-                discount = inv.DiscountAmount.Value;
+                legacyDiscount = inv.DiscountAmount.Value;
             }
             else
             {
-                discount = SubTotalAmount * (inv.DiscountPercent / 100m);
+                legacyDiscount = SubTotalAmount * (inv.DiscountPercent / 100m);
                 if (inv.MaxDiscountAmount is > 0)
-                    discount = Math.Min(discount, inv.MaxDiscountAmount.Value);
+                    legacyDiscount = Math.Min(legacyDiscount, inv.MaxDiscountAmount.Value);
             }
 
-            return Math.Min(SubTotalAmount, Math.Round(discount, 0));
+            return Math.Min(SubTotalAmount, Math.Round(legacyDiscount, 0));
         }
     }
 
@@ -132,7 +161,22 @@ public sealed class WebCartService
                 return string.Empty;
 
             var parts = new List<string>();
-            if (AppliedPromotion.PromotionInvoice is { } inv)
+            if (AppliedVoucher is { } v)
+            {
+                var customerReq = v.MinCustomerTotalSpent is > 0
+                    ? $"khách đã mua từ {v.MinCustomerTotalSpent.Value:N0}đ, "
+                    : string.Empty;
+                if (v.DiscountAmount is > 0)
+                {
+                    parts.Add($"{customerReq}giảm {v.DiscountAmount.Value:N0}đ đơn từ {v.MinOrderAmount:N0}đ");
+                }
+                else
+                {
+                    var cap = v.MaxDiscountAmount is > 0 ? $" (tối đa {v.MaxDiscountAmount.Value:N0}đ)" : string.Empty;
+                    parts.Add($"{customerReq}giảm {v.DiscountPercent:0.##}% đơn từ {v.MinOrderAmount:N0}đ{cap}");
+                }
+            }
+            else if (AppliedPromotion.PromotionInvoice is { } inv)
             {
                 var customerReq = inv.MinCustomerTotalSpent is > 0
                     ? $"khách đã mua từ {inv.MinCustomerTotalSpent.Value:N0}đ, "
@@ -227,14 +271,41 @@ public sealed class WebCartService
         NotifyStateChanged();
     }
 
+    public bool ApplyVoucher(Promotion promo, PromotionVoucher voucher)
+    {
+        AppliedVoucherCode = voucher.VoucherCode;
+        AppliedPromotionId = promo.PromotionID;
+        AppliedPromotion = promo;
+        AppliedVoucherId = voucher.VoucherID;
+        AppliedVoucher = voucher;
+        FixedDiscountAmount = voucher.DiscountAmount;
+        DiscountPercent = voucher.DiscountPercent;
+        MaxDiscountAmount = voucher.MaxDiscountAmount ?? 0m;
+        MinOrderAmount = voucher.MinOrderAmount;
+
+        NotifyStateChanged();
+        return true;
+    }
+
     public bool ApplyPromotion(Promotion promo)
     {
-        if (promo.PromotionInvoice is null && promo.PromotionProducts.Count == 0)
+        var activeVouchers = promo.Vouchers
+            .Where(v => v.Status == BakerySystem.Domain.Enums.PromotionStatus.Active)
+            .ToList();
+        if (activeVouchers.Count == 1)
+            return ApplyVoucher(promo, activeVouchers[0]);
+
+        if (promo.PromotionInvoice is null && promo.PromotionProducts.Count == 0 && activeVouchers.Count == 0)
             return false;
+
+        if (activeVouchers.Count > 1)
+            return ApplyVoucher(promo, activeVouchers[0]);
 
         AppliedVoucherCode = promo.PromotionCode;
         AppliedPromotionId = promo.PromotionID;
         AppliedPromotion = promo;
+        AppliedVoucherId = null;
+        AppliedVoucher = null;
         FixedDiscountAmount = promo.PromotionInvoice?.DiscountAmount;
         DiscountPercent = promo.PromotionInvoice?.DiscountPercent
             ?? promo.PromotionProducts.FirstOrDefault()?.DiscountPercent
@@ -253,9 +324,16 @@ public sealed class WebCartService
         if (string.IsNullOrWhiteSpace(code))
             return false;
 
-        var promo = await orderService.FindPromotionByCodeAsync(code, ct);
+        var normalized = code.Trim().ToUpperInvariant();
+        var promo = await orderService.FindPromotionByCodeAsync(normalized, ct);
         if (promo is null)
             return false;
+
+        var matchedVoucher = promo.Vouchers.FirstOrDefault(v =>
+            v.Status == BakerySystem.Domain.Enums.PromotionStatus.Active &&
+            string.Equals(v.VoucherCode, normalized, StringComparison.OrdinalIgnoreCase));
+        if (matchedVoucher is not null)
+            return ApplyVoucher(promo, matchedVoucher);
 
         return ApplyPromotion(promo);
     }
@@ -316,6 +394,8 @@ public sealed class WebCartService
         AppliedVoucherCode = string.Empty;
         AppliedPromotionId = null;
         AppliedPromotion = null;
+        AppliedVoucherId = null;
+        AppliedVoucher = null;
         FixedDiscountAmount = null;
         DiscountPercent = 0m;
         MaxDiscountAmount = 0m;

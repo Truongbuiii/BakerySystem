@@ -14,7 +14,8 @@ public sealed record CreateMobileOrderRequest(
     decimal DiscountAmount,
     decimal FinalAmount,
     int? PromotionId,
-    IReadOnlyList<CreateMobileOrderLine> Lines);
+    IReadOnlyList<CreateMobileOrderLine> Lines,
+    int? VoucherId = null);
 
 /// <summary>One product line in a mobile order.</summary>
 public sealed record CreateMobileOrderLine(
